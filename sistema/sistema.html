@@ -668,7 +668,7 @@ body {
   <button class="nav-btn on" id="nb-dash"        onclick="show('dash',this)"><span class="nav-icon">📊</span>Dashboard</button>
   <button class="nav-btn"    id="nb-deportistas"  onclick="show('deportistas',this)"><span class="nav-icon">👥</span>Deportistas</button>
   <button class="nav-btn"    id="nb-control"      onclick="show('control',this)"><span class="nav-icon">📋</span>Control Mensual</button>
-  <button class="nav-btn"    id="nb-tiempos"      onclick="show('tiempos',this)"><span class="nav-icon">⏱</span>Tiempos</button>
+  <button class="nav-btn"    id="nb-test"         onclick="show('test',this)"><span class="nav-icon">🎯</span>Test</button>
   <button class="nav-btn"    id="nb-planes"       onclick="show('planes',this)"><span class="nav-icon">📅</span>Planes de Entrenamientos</button>
   <button class="nav-btn"    id="nb-seguimiento"  onclick="show('seguimiento',this)"><span class="nav-icon">📈</span>Seguimiento</button>
   <button class="nav-btn"    id="nb-antro"        onclick="show('antro',this)"><span class="nav-icon">🔬</span>Antro / Lab</button>
@@ -680,7 +680,7 @@ body {
     <button class="mob-btn on" id="mb-dash"       onclick="show('dash',this)"><span class="mi">📊</span>Dashboard</button>
     <button class="mob-btn"    id="mb-deportistas" onclick="show('deportistas',this)"><span class="mi">👥</span>Deportistas</button>
     <button class="mob-btn"    id="mb-control"     onclick="show('control',this)"><span class="mi">📋</span>Control</button>
-    <button class="mob-btn"    id="mb-tiempos"     onclick="show('tiempos',this)"><span class="mi">⏱</span>Tiempos</button>
+    <button class="mob-btn"    id="mb-test"        onclick="show('test',this)"><span class="mi">🎯</span>Test</button>
     <button class="mob-btn"    id="mb-planes"      onclick="show('planes',this)"><span class="mi">📅</span>Planes</button>
     <button class="mob-btn"    id="mb-seguimiento" onclick="show('seguimiento',this)"><span class="mi">📈</span>Seguimiento</button>
     <button class="mob-btn"    id="mb-antro"       onclick="show('antro',this)"><span class="mi">🔬</span>Antro</button>
@@ -808,9 +808,15 @@ body {
 </section>
 
 <!-- ════════════════════════════
-     SEC: TIEMPOS EN PISTA
+     SEC: TEST (Tiempos en pista y, próximamente, saltos y salidas)
 ════════════════════════════ -->
-<section class="sec" id="sec-tiempos">
+<section class="sec" id="sec-test">
+  <div class="tabs" id="test-tabs">
+    <button class="tab on" onclick="switchTestTab('tiempos',this)">⏱ Tiempos</button>
+  </div>
+
+  <!-- TEST · TIEMPOS EN PISTA (contenido sin cambios, movido desde la antigua sección Tiempos) -->
+  <div id="test-tab-tiempos">
   <div class="page-title">Tiempos en Pista</div>
   <div class="page-sub">Registro y evolución · Pista 200mt</div>
 
@@ -864,6 +870,7 @@ body {
       <div id="pt-historial-tabla"></div>
     </div>
   </div>
+  </div><!-- /test-tab-tiempos -->
 </section>
 
 <!-- ════════════════════════════
@@ -1419,6 +1426,23 @@ var CM_AREAS=[
   {key:'lesiones',  label:'Lesiones o molestias'},
 ];
 
+// TEST: pestañas de la sección Test
+var _testTabActual = 'tiempos';
+function switchTestTab(tab, btn) {
+  _testTabActual = tab;
+  ['tiempos'].forEach(function(t){
+    var el = document.getElementById('test-tab-'+t);
+    if(el) el.style.display = (t===tab) ? 'block' : 'none';
+  });
+  document.querySelectorAll('#sec-test .tab').forEach(function(b){ b.classList.remove('on'); });
+  if(btn) btn.classList.add('on');
+  if(tab==='tiempos') ptInit();
+}
+function testInit() {
+  var btn = document.querySelector('#sec-test .tab.on');
+  switchTestTab(_testTabActual, btn);
+}
+
 // NAVIGATION
 function show(id, btn) {
   document.querySelectorAll('.sec').forEach(function(s){ s.classList.remove('on'); });
@@ -1432,7 +1456,7 @@ function show(id, btn) {
   if(btn && btn!==nb && btn!==mb) btn.classList.add('on');
   if(id==='deportistas') { buildNomina(); segPopulate(); }
   if(id==='control')     cmInit();
-  if(id==='tiempos')     ptInit();
+  if(id==='test')        testInit();
   if(id==='planes')      planHoyInit();
   if(id==='seguimiento') segPopulate();
   if(id==='antro')       antroInit();
