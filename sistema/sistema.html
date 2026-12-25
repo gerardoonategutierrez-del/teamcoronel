@@ -4633,6 +4633,93 @@ function _pintarParrafo(doc, texto, x, y, anchoMax, interlineado, tamano) {
   return y;
 }
 
+
+// ═══════════════════════════════════════════════════════════
+// TEST FÍSICO EN LA FICHA PDF: gráficos de progresión
+// (salto vertical, salto horizontal, salida detenida)
+// ═══════════════════════════════════════════════════════════
+var TEST_SERIES = [
+  { id:'saltoV', label:'Salto vertical (altura)', color:'#a855f7', unidad:'cm', dec:1, mejorMayor:true,
+    filtro:function(h){ return h.testTipo==='saltoV' && h.altura>0; }, valor:function(h){ return h.altura; } },
+  { id:'saltoH', label:'Salto horizontal (distancia)', color:'#14b8a6', unidad:'cm', dec:0, mejorMayor:true,
+    filtro:function(h){ return h.testTipo==='saltoH' && h.distancia>0; }, valor:function(h){ return h.distancia; } },
+  { id:'sal10', label:'Salida detenida 0\u201310 m', color:'#f59e0b', unidad:'s', dec:2, mejorMayor:false,
+    filtro:function(h){ return h.testTipo==='salida' && h.parcial10>0; }, valor:function(h){ return h.parcial10; } },
+  { id:'sal20', label:'Salida detenida 20 m (total)', color:'#ef4444', unidad:'s', dec:2, mejorMayor:false,
+    filtro:function(h){ return h.testTipo==='salida' && h.distancia===20 && h.tiempo>0; }, valor:function(h){ return h.tiempo; } }
+];
+
+function _testRegistros(depId){
+  var ex = athletesExtra[depId] || athletesExtra[String(depId)] || {};
+  return (ex.historial||[]).filter(function(h){ return h.tipo==='test'; });
+}
+
+// Gráfico de línea en SVG (mismo estilo que el de tiempos). Funciona desde 1 registro.
+function buildTestChart(datos, serie){
+  datos = datos.slice().sort(function(a,b){ return parseFechaCh(a.fecha)-parseFechaCh(b.fecha); });
+  var W=520, H=180, pad={t:25,r:25,b:40,l:48}, iw=W-pad.l-pad.r, ih=H-pad.t-pad.b, n=datos.length;
+  var vals = datos.map(serie.valor);
+  var mn = Math.min.apply(null,vals), mx = Math.max.apply(null,vals);
+  var margen = Math.max((mx-mn)*0.25, Math.abs(mx)*0.05, 0.01);
+  var minV = mn-margen, maxV = mx+margen, rng = maxV-minV;
+  function xp(i){ return n===1 ? pad.l+iw/2 : pad.l + 16 + (i/(n-1))*(iw-32); }
+  function yp(v){ return pad.t + ih - ((v-minV)/rng)*ih; }
+  var grid='';
+  for(var g=0; g<=4; g++){
+    var gv=minV+(rng/4)*g, gy=yp(gv);
+    grid += '<line x1="'+pad.l+'" x2="'+(W-pad.r)+'" y1="'+gy+'" y2="'+gy+'" stroke="rgba(55,65,81,.4)" stroke-width="1"/>'
+         +  '<text x="'+(pad.l-4)+'" y="'+(gy+4)+'" font-size="9" fill="rgba(156,163,175,.9)" text-anchor="end">'+gv.toFixed(serie.dec)+'</text>';
+  }
+  var pts = datos.map(function(h,i){ return xp(i)+','+yp(serie.valor(h)); }).join(' ');
+  var line = n>1 ? '<polyline points="'+pts+'" fill="none" stroke="'+serie.color+'" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' : '';
+  var mejorVal = serie.mejorMayor ? mx : mn;
+  var dots = datos.map(function(h,i){
+    var v=serie.valor(h), x=xp(i), y=yp(v), fp=(h.fecha||'').split('/');
+    var f = fp.length>=3 ? fp[0]+'/'+fp[1] : h.fecha;
+    var esMejor = (v===mejorVal);
+    return '<circle cx="'+x+'" cy="'+y+'" r="'+(esMejor?5:4)+'" fill="'+serie.color+'" stroke="#ffffff" stroke-width="1.5"/>'
+      + '<text x="'+x+'" y="'+(y-9)+'" font-size="8.5" font-weight="'+(esMejor?'700':'400')+'" fill="'+serie.color+'" text-anchor="middle">'+v.toFixed(serie.dec)+'</text>'
+      + '<text x="'+x+'" y="'+(H-6)+'" font-size="7.5" fill="rgba(107,114,128,.9)" text-anchor="middle">'+f+'</text>';
+  }).join('');
+  var trend='';
+  if(n>1){
+    var d = vals[n-1]-vals[0], mejora = serie.mejorMayor ? d>0 : d<0;
+    trend = '<text x="'+(W-pad.r)+'" y="14" font-size="9" fill="'+(d===0?'#6b7280':(mejora?'#22c55e':'#ef4444'))+'" text-anchor="end">'
+          + (d>=0?'\u25b2 ':'\u25bc ')+Math.abs(d).toFixed(serie.dec)+' '+serie.unidad+' desde el primer control</text>';
+  }
+  return '<svg viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg" style="width:100%;display:block">'
+    + '<rect width="'+W+'" height="'+H+'" fill="#ffffff"/>' + grid + line + dots + trend
+    + '<text x="'+pad.l+'" y="14" font-size="8.5" fill="'+serie.color+'">\u25cf '+serie.label+' ('+serie.unidad+')</text></svg>';
+}
+
+// Devuelve [{label, svg:Element, serie, datos}] solo de las pruebas que tienen registros
+function _extraerGraficosTest(depId){
+  var regs = _testRegistros(depId), out = [];
+  TEST_SERIES.forEach(function(serie){
+    var datos = regs.filter(serie.filtro);
+    if(!datos.length) return;
+    var w = document.createElement('div'); w.innerHTML = buildTestChart(datos, serie);
+    out.push({ label:serie.label, svg:w.querySelector('svg'), serie:serie, datos:datos });
+  });
+  return out;
+}
+
+// Texto de análisis: mejor marca, último control y cambio desde el primero
+function _analizarTestLineas(graficos){
+  return graficos.map(function(g){
+    var s=g.serie, d=g.datos.slice().sort(function(a,b){ return parseFechaCh(a.fecha)-parseFechaCh(b.fecha); });
+    var vals=d.map(s.valor), mejor = s.mejorMayor ? Math.max.apply(null,vals) : Math.min.apply(null,vals);
+    var hm = d[vals.indexOf(mejor)], ult = vals[vals.length-1];
+    var t = s.label.replace(/ \(.*\)/,'')+': mejor '+mejor.toFixed(s.dec)+' '+s.unidad+' ('+hm.fecha+')'
+          + ' \u00b7 \u00faltimo '+ult.toFixed(s.dec)+' '+s.unidad;
+    if(d.length>1){
+      var df = ult-vals[0];
+      t += ' \u00b7 cambio desde el primer control '+(df>=0?'+':'-')+Math.abs(df).toFixed(s.dec)+' '+s.unidad;
+    }
+    return t+' ('+d.length+' control'+(d.length>1?'es':'')+').';
+  });
+}
+
 async function descargarFicha(id) {
   var a = ATHLETES.find(function(x){ return x.id===id; });
   if(!a) return;
@@ -4716,6 +4803,31 @@ async function descargarFicha(id) {
 
       var lineasTiempos = _analisisALineas(_analizarTiempos(histTiempos));
       y = _pintarBoxAnalisis(doc, lineasTiempos, marginX, y, contentW, pageH, marginTop);
+      y += 14;
+    }
+
+    // ── Sección Test físico (saltos y salida) ──
+    var graficosTest = _extraerGraficosTest(id);
+    if (graficosTest.length) {
+      y = _asegurarEspacio(doc, y, 60, pageH, marginTop);
+      doc.setFont('helvetica','bold'); doc.setFontSize(11.5); doc.setTextColor(29,78,216);
+      doc.text('TEST F\u00cdSICO \u00b7 PROGRESI\u00d3N', marginX, y);
+      y += 6;
+      doc.setDrawColor(219,234,254); doc.setLineWidth(0.7);
+      doc.line(marginX, y, pageW-marginX, y);
+      y += 16;
+      for (var ti=0; ti<graficosTest.length; ti++) {
+        var gt = graficosTest[ti];
+        var relHt = (180/520) * contentW;
+        y = _asegurarEspacio(doc, y, relHt + 24, pageH, marginTop);
+        try {
+          var rt = await _svgElementToDataURL(gt.svg);
+          var finalHt = contentW * (rt.h/rt.w);
+          doc.addImage(rt.dataUrl, 'PNG', marginX, y, contentW, finalHt);
+          y += finalHt + 8;
+        } catch(e) { console.warn('No se pudo generar gr\u00e1fico de test', e); }
+      }
+      y = _pintarBoxAnalisis(doc, _analizarTestLineas(graficosTest), marginX, y, contentW, pageH, marginTop);
       y += 14;
     }
 
