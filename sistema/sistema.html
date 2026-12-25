@@ -943,7 +943,7 @@ body {
     <div class="page-title">Salida detenida en patín</div>
     <div class="page-sub">Mide el tiempo de los primeros metros con el video del celular · tú marcas los cuadros</div>
     <div class="card" style="margin-bottom:1rem">
-      <div class="tv-nota" style="margin-top:0;margin-bottom:.8rem"><b>Cómo grabar:</b> celular apoyado y quieto, <b>de costado y perpendicular a la pista</b>, lo más lejos que puedas para ver toda la distancia (mejor 60, 120 o 240 fps). Pon un cono o marca en el piso en la <b>salida, a los 10 m y, si mides 20 m, a los 20 m</b>.<br><b>Cómo medir:</b> avanza hasta el primer cuadro en que el deportista <b>empieza a moverse</b> (salida) y luego hasta el primero en que su <b>pecho cruza</b> cada marca. Usa siempre el mismo criterio.</div>
+      <div class="tv-nota" style="margin-top:0;margin-bottom:.8rem"><b>Cómo grabar:</b> celular apoyado y quieto, <b>de costado y perpendicular a la pista</b>, lo más lejos que puedas para ver toda la distancia (mejor 60, 120 o 240 fps). Pon un cono o marca en el piso en la <b>salida, a los 10 m y, si mides 20 m, a los 20 m</b>.<br><b>Cómo medir:</b> avanza hasta el primer cuadro en que el deportista <b>empieza a moverse</b> (salida) y luego hasta el primero en que la <b>primera rueda</b> (la del patín que va adelante) <b>toca o cruza</b> cada marca, igual que en carrera. Usa siempre el mismo criterio.</div>
       <div class="fi-row">
         <div class="fg"><label class="fl">Deportista</label>
           <select class="fi" id="s10-dep-sel" onchange="s10MostrarHistorial()"><option value="">— Seleccionar —</option></select></div>
@@ -5980,8 +5980,8 @@ function s10Init(){
     tvMontar('s10','s10-player',{
       marcas:[
         {k:'s',  label:'🟢 Marcar SALIDA (inicio del movimiento)', color:'#22c55e'},
-        {k:'m10',label:'🟡 Marcar paso por los 10 m',               color:'#eab308'},
-        {k:'m20',label:'🔴 Marcar paso por los 20 m',               color:'#ef4444'}
+        {k:'m10',label:'🟡 Marcar 10 m (primera rueda)',               color:'#eab308'},
+        {k:'m20',label:'🔴 Marcar 20 m (primera rueda)',               color:'#ef4444'}
       ],
       alCambiar: s10Calcular
     });
@@ -6008,11 +6008,11 @@ function s10Calcular(){
   s10Reg = null; btn.disabled = true;
   var tS = st.marcas.s, t10 = tvSegundos('s10','s','m10'), t20 = (d===20) ? tvSegundos('s10','s','m20') : null;
   if(st.marcas.s==null){ res.innerHTML = '<span style="color:var(--t3)">Marca el cuadro de la salida.</span>'; return; }
-  if(t10===null){ res.innerHTML = '<span style="color:var(--t3)">Marca el paso por los 10 m.</span>'; return; }
+  if(t10===null){ res.innerHTML = '<span style="color:var(--t3)">Marca el cuadro en que la primera rueda cruza los 10 m.</span>'; return; }
   if(t10<=0){ res.innerHTML = '<span style="color:var(--red)">El paso por los 10 m debe estar después de la salida.</span>'; return; }
   var total = t10, parcial = null;
   if(d===20){
-    if(t20===null){ res.innerHTML = '<div style="font-size:1.3rem;font-weight:700;color:var(--blue)">10 m: '+t10.toFixed(3)+' s</div><div style="color:var(--t3);font-size:.78rem">Marca ahora el paso por los 20 m.</div>'; return; }
+    if(t20===null){ res.innerHTML = '<div style="font-size:1.3rem;font-weight:700;color:var(--blue)">10 m: '+t10.toFixed(3)+' s</div><div style="color:var(--t3);font-size:.78rem">Marca ahora el cuadro en que la primera rueda cruza los 20 m.</div>'; return; }
     if(t20<=t10){ res.innerHTML = '<span style="color:var(--red)">Los 20 m deben marcarse después de los 10 m.</span>'; return; }
     total = t20; parcial = t20 - t10;
   }
