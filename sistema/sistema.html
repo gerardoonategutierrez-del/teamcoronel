@@ -1190,20 +1190,20 @@ body {
       <hr class="divider">
       <!-- Observaciones solo en Seguimiento -->
 
-      <!-- TIEMPOS CHART -->
-      <div id="modal-dep-tiempos" style="display:none">
-        <hr class="divider">
-        <div class="stat-label" style="margin-bottom:.6rem">⏱ EVOLUCIÓN DE TIEMPOS EN PISTA</div>
-        <div id="modal-tiempos-grafico"></div>
-        <div id="modal-tiempos-tabla" style="margin-top:.6rem"></div>
-      </div>
-
-      <!-- TEST FÍSICO: saltos y salida -->
+      <!-- TEST: tiempos en pista + saltos + salida (un solo bloque) -->
       <div id="modal-dep-test" style="display:none">
         <hr class="divider">
-        <div class="stat-label" style="margin-bottom:.6rem">🎯 TEST FÍSICO · PROGRESIÓN</div>
-        <div id="modal-test-graficos"></div>
-        <div id="modal-test-analisis" style="margin-top:.4rem"></div>
+        <div class="stat-label" style="margin-bottom:.6rem">🎯 TEST · PROGRESIÓN</div>
+        <div id="modal-dep-tiempos" style="display:none">
+          <div style="font-size:.72rem;font-weight:700;color:var(--t2);margin-bottom:.4rem">⏱ Tiempos en pista</div>
+          <div id="modal-tiempos-grafico"></div>
+          <div id="modal-tiempos-tabla" style="margin-top:.6rem"></div>
+        </div>
+        <div id="modal-test-bloque" style="display:none">
+          <div style="font-size:.72rem;font-weight:700;color:var(--t2);margin:.9rem 0 .4rem">🦘 Saltos y salida detenida</div>
+          <div id="modal-test-graficos"></div>
+          <div id="modal-test-analisis" style="margin-top:.4rem"></div>
+        </div>
       </div>
 
       <!-- ANTROPOMETRÍA -->
@@ -1219,6 +1219,13 @@ body {
           <div id="modal-antro-notas" style="margin-top:.75rem"></div>
         </div>
 
+      </div>
+
+      <!-- RESUMEN DE LA EVOLUCIÓN (al final de todo) -->
+      <div id="modal-dep-resumen" style="display:none">
+        <hr class="divider">
+        <div class="stat-label" style="margin-bottom:.6rem">🧭 RESUMEN DE LA EVOLUCIÓN</div>
+        <div id="modal-resumen-texto" style="background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.3);border-radius:8px;padding:.7rem .8rem;font-size:.76rem;line-height:1.55;color:var(--t2)"></div>
       </div>
     </div>
     <div class="mo-footer">
@@ -1847,6 +1854,7 @@ function abrirEditDep(id) {
   mostrarTiemposModal(id);
   mostrarTestModal(id);
   mostrarAntro(id);
+  mostrarResumenModal(id);
   mostrarMejoresTiempos(id);
   document.getElementById('mo-dep').classList.add('on');
 }
@@ -4613,7 +4621,7 @@ function _analisisALineas(htmlAnalisis) {
 }
 
 // Dibuja el cuadro verde de "Análisis" con el texto ya separado en líneas.
-function _pintarBoxAnalisis(doc, lineas, x, y, anchoMax, pageH, marginTop) {
+function _pintarBoxAnalisis(doc, lineas, x, y, anchoMax, pageH, marginTop, titulo) {
   if (!lineas.length) return y;
   var textoAncho = anchoMax - 20;
   var todasLasLineas = [];
@@ -4626,7 +4634,7 @@ function _pintarBoxAnalisis(doc, lineas, x, y, anchoMax, pageH, marginTop) {
   doc.setFillColor(240,253,244); doc.setDrawColor(187,247,208);
   doc.roundedRect(x, y, anchoMax, alto, 4, 4, 'FD');
   doc.setFont('helvetica','bold'); doc.setFontSize(7.5); doc.setTextColor(21,128,61);
-  doc.text('AN\u00c1LISIS', x+10, y+13);
+  doc.text(titulo || 'AN\u00c1LISIS', x+10, y+13);
   doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(22,101,52);
   var ly = y+27;
   todasLasLineas.forEach(function(l){ doc.text(l, x+10, ly); ly += 12; });
@@ -4729,12 +4737,110 @@ function _analizarTestLineas(graficos){
   });
 }
 
+
+// ═══════════════════════════════════════════════════════════
+// RESUMEN DE LA EVOLUCIÓN (texto automático, al final de la ficha)
+// Compara el primer y el último control de cada prueba.
+// ═══════════════════════════════════════════════════════════
+function _resumenEvolucion(id){
+  var ex = athletesExtra[id] || athletesExtra[String(id)] || {};
+  var hist = ex.historial || [];
+  function porFecha(a,b){ return parseFechaCh(a.fecha)-parseFechaCh(b.fecha); }
+  function signo(n,dec){ return (n>=0?'+':'-')+Math.abs(n).toFixed(dec); }
+  var items = [], unicos = [];
+
+  function agregar(grupo, nombre, datos, valor, dec, unidad, mejorMayor){
+    datos = datos.slice().sort(porFecha);
+    if(datos.length===1){ unicos.push(nombre+' '+valor(datos[0]).toFixed(dec)+' '+unidad); return; }
+    if(datos.length<2) return;
+    var v1 = valor(datos[0]), v2 = valor(datos[datos.length-1]), d = v2-v1;
+    var pct = v1 ? d/Math.abs(v1)*100 : 0;
+    var estable = Math.abs(pct) < 1;
+    var sent = estable ? 0 : ((mejorMayor ? d>0 : d<0) ? 1 : -1);
+    items.push({ grupo:grupo, nombre:nombre, d:d, pct:pct, sent:sent, dec:dec, unidad:unidad,
+                 f1:datos[0].fecha, f2:datos[datos.length-1].fecha });
+  }
+  var tiempos = hist.filter(function(h){ return h.tipo==='tiempo'; });
+  GRUPOS_TIPO.forEach(function(g){
+    agregar('pista', g.label, tiempos.filter(g.match).filter(function(h){ return getTiempo(h)!==null; }), getTiempo, 2, 's', false);
+  });
+  var tests = hist.filter(function(h){ return h.tipo==='test'; });
+  TEST_SERIES.forEach(function(sr){
+    agregar('test', sr.label.replace(/ \(.*\)/,''), tests.filter(sr.filtro), sr.valor, sr.dec, sr.unidad, sr.mejorMayor);
+  });
+
+  function frase(it){
+    var verbo = it.sent>0 ? 'mejor\u00f3' : it.sent<0 ? 'empeor\u00f3' : 'se mantiene estable';
+    return it.nombre+' '+verbo+(it.sent!==0 ? ' '+Math.abs(it.d).toFixed(it.dec)+' '+it.unidad+' ('+Math.abs(it.pct).toFixed(1)+'%)' : '')
+         + ' entre '+it.f1+' y '+it.f2;
+  }
+  var lineas = [];
+  var pista = items.filter(function(i){ return i.grupo==='pista'; });
+  var test  = items.filter(function(i){ return i.grupo==='test'; });
+  if(pista.length) lineas.push('Tiempos en pista: '+pista.map(frase).join('; ')+'.');
+  if(test.length)  lineas.push('Saltos y salida: '+test.map(frase).join('; ')+'.');
+  if(unicos.length) lineas.push('Con un solo control (a\u00fan sin evoluci\u00f3n): '+unicos.join('; ')+'.');
+
+  // Composición corporal (antropometría)
+  var antro = (typeof ANTROPOMETRIA!=='undefined' && ANTROPOMETRIA) ? (ANTROPOMETRIA[id]||ANTROPOMETRIA[String(id)]) : null;
+  var meds = (antro && antro.mediciones) ? _ordenarMedsPorFecha(antro.mediciones) : [];
+  var compSent = [];
+  if(meds.length>=2){
+    var m1 = meds[0], m2 = meds[meds.length-1];
+    var dp = parseFloat(m2.peso)-parseFloat(m1.peso), dg = parseFloat(m2.pct_grasa)-parseFloat(m1.pct_grasa), dm = parseFloat(m2.pct_musculo)-parseFloat(m1.pct_musculo);
+    var partes = [];
+    if(!isNaN(dp)) partes.push('peso '+signo(dp,1)+' kg');
+    if(!isNaN(dg)) partes.push('% grasa '+signo(dg,1));
+    if(!isNaN(dm)) partes.push('% m\u00fasculo '+signo(dm,1));
+    var cual = 'composici\u00f3n corporal estable';
+    if(!isNaN(dm) && !isNaN(dg) && dm>0.3 && dg<=0.3) cual = 'tendencia favorable (m\u00e1s m\u00fasculo sin aumento de grasa)';
+    else if(!isNaN(dg) && dg>0.5) cual = 'aumento de grasa a vigilar';
+    else if(!isNaN(dm) && dm<-0.5) cual = 'baja de masa muscular a vigilar';
+    if(partes.length) lineas.push('Composici\u00f3n corporal: '+partes.join(', ')+' entre '+m1.fecha+' y '+m2.fecha+'; '+cual+'.');
+  }
+
+  // Conclusión general (solo pruebas de rendimiento)
+  var mejoran = items.filter(function(i){ return i.sent>0; }), igual = items.filter(function(i){ return i.sent===0; }), empeoran = items.filter(function(i){ return i.sent<0; });
+  if(items.length){
+    var c = 'En conjunto: '+mejoran.length+' de '+items.length+' pruebas mejoran'
+          + (igual.length ? ', '+igual.length+' estable'+(igual.length>1?'s':'') : '')
+          + (empeoran.length ? ' y '+empeoran.length+' empeora'+(empeoran.length>1?'n':'') : '')+'.';
+    if(mejoran.length){
+      var top = mejoran.slice().sort(function(a,b){ return Math.abs(b.pct)-Math.abs(a.pct); })[0];
+      c += ' Mayor avance: '+top.nombre+' ('+Math.abs(top.pct).toFixed(1)+'%).';
+    }
+    if(empeoran.length){
+      var peor = empeoran.slice().sort(function(a,b){ return Math.abs(b.pct)-Math.abs(a.pct); })[0];
+      c += ' A vigilar: '+peor.nombre+' ('+Math.abs(peor.pct).toFixed(1)+'%).';
+    }
+    lineas.push(c);
+  } else if(unicos.length){
+    lineas.push('Para ver la evoluci\u00f3n de cada prueba se necesitan al menos 2 controles.');
+  }
+  return lineas;
+}
+
+// Resumen dentro de la ficha en la app
+function mostrarResumenModal(id){
+  var wrap = document.getElementById('modal-dep-resumen'); if(!wrap) return;
+  var l = _resumenEvolucion(id);
+  if(!l.length){ wrap.style.display = 'none'; return; }
+  wrap.style.display = 'block';
+  document.getElementById('modal-resumen-texto').innerHTML = l.map(function(t){
+    return '<div style="margin-bottom:.35rem">'+t.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</div>';
+  }).join('');
+}
+
 // Muestra los gráficos de test dentro de la ficha del deportista en la app
 function mostrarTestModal(id){
   var wrap = document.getElementById('modal-dep-test'); if(!wrap) return;
+  var ex = athletesExtra[id] || athletesExtra[String(id)] || {};
+  var hayTiempos = (ex.historial||[]).some(function(h){ return h.tipo==='tiempo'; });
   var gr = _extraerGraficosTest(id, true);
-  if(!gr.length){ wrap.style.display = 'none'; return; }
-  wrap.style.display = 'block';
+  wrap.style.display = (hayTiempos || gr.length) ? 'block' : 'none';
+  var bloque = document.getElementById('modal-test-bloque');
+  if(!gr.length){ bloque.style.display = 'none'; return; }
+  bloque.style.display = 'block';
   document.getElementById('modal-test-graficos').innerHTML = gr.map(function(g){
     return '<div style="margin-bottom:1.1rem"><div style="font-size:.68rem;font-weight:700;color:var(--t3);margin-bottom:.35rem;text-transform:uppercase;letter-spacing:.5px">'+g.label+'</div>'+g.svg.outerHTML+'</div>';
   }).join('');
@@ -4794,13 +4900,14 @@ async function descargarFicha(id) {
     y += bannerH + 24;
     doc.setTextColor(0,0,0);
 
-    // ── Sección Tiempos en Pista ──
+    // ── Sección Test: tiempos en pista + saltos + salida (un solo bloque) ──
+    var headerTestPintado = false;
     if (histTiempos.length) {
       var graficos = _extraerGraficosTiempos(histTiempos);
       if (graficos.length) {
         y = _asegurarEspacio(doc, y, 40, pageH, marginTop);
         doc.setFont('helvetica','bold'); doc.setFontSize(11.5); doc.setTextColor(29,78,216);
-        doc.text('EVOLUCI\u00d3N DE TIEMPOS EN PISTA', marginX, y);
+        doc.text('TEST \u00b7 PROGRESI\u00d3N', marginX, y); headerTestPintado = true;
         y += 6;
         doc.setDrawColor(219,234,254); doc.setLineWidth(0.7);
         doc.line(marginX, y, pageW-marginX, y);
@@ -4832,12 +4939,18 @@ async function descargarFicha(id) {
     var graficosTest = _extraerGraficosTest(id);
     if (graficosTest.length) {
       y = _asegurarEspacio(doc, y, 60, pageH, marginTop);
-      doc.setFont('helvetica','bold'); doc.setFontSize(11.5); doc.setTextColor(29,78,216);
-      doc.text('TEST F\u00cdSICO \u00b7 PROGRESI\u00d3N', marginX, y);
-      y += 6;
-      doc.setDrawColor(219,234,254); doc.setLineWidth(0.7);
-      doc.line(marginX, y, pageW-marginX, y);
-      y += 16;
+      if (!headerTestPintado) {
+        doc.setFont('helvetica','bold'); doc.setFontSize(11.5); doc.setTextColor(29,78,216);
+        doc.text('TEST \u00b7 PROGRESI\u00d3N', marginX, y);
+        y += 6;
+        doc.setDrawColor(219,234,254); doc.setLineWidth(0.7);
+        doc.line(marginX, y, pageW-marginX, y);
+        y += 16;
+      } else {
+        doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(55,65,81);
+        doc.text('SALTOS Y SALIDA DETENIDA', marginX, y);
+        y += 14;
+      }
       for (var ti=0; ti<graficosTest.length; ti++) {
         var gt = graficosTest[ti];
         var relHt = (180/520) * contentW;
@@ -4935,6 +5048,19 @@ async function descargarFicha(id) {
         doc.setTextColor(0,0,0);
       }
       y += 12;
+    }
+
+    // ── Resumen de la evolución (al final de todo) ──
+    var lineasResumen = _resumenEvolucion(id);
+    if (lineasResumen.length) {
+      y = _asegurarEspacio(doc, y, 90, pageH, marginTop);
+      doc.setFont('helvetica','bold'); doc.setFontSize(11.5); doc.setTextColor(29,78,216);
+      doc.text('RESUMEN DE LA EVOLUCI\u00d3N', marginX, y);
+      y += 6;
+      doc.setDrawColor(219,234,254); doc.setLineWidth(0.7);
+      doc.line(marginX, y, pageW-marginX, y);
+      y += 14;
+      y = _pintarBoxAnalisis(doc, lineasResumen, marginX, y, contentW, pageH, marginTop, 'LO QUE SE OBSERVA');
     }
 
     var nombreArchivo = 'Ficha_'+a.ap.replace(/\s+/g,'_')+'_'+a.nm.replace(/\s+/g,'_')+'.pdf';
