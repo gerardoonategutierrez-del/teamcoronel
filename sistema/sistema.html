@@ -832,6 +832,7 @@ body {
     <button class="tab on" onclick="switchTestTab('tiempos',this)">⏱ Tiempos</button>
     <button class="tab" onclick="switchTestTab('saltov',this)">🦘 Salto vertical</button>
     <button class="tab" onclick="switchTestTab('saltoh',this)">↔ Salto horizontal</button>
+    <button class="tab" onclick="switchTestTab('salida',this)">🏁 Salida detenida</button>
   </div>
 
   <!-- TEST · TIEMPOS EN PISTA (contenido sin cambios, movido desde la antigua sección Tiempos) -->
@@ -936,6 +937,33 @@ body {
       <div id="sh-historial"></div>
     </div>
   </div><!-- /test-tab-saltoh -->
+
+  <!-- TEST · SALIDA DETENIDA -->
+  <div id="test-tab-salida" style="display:none">
+    <div class="page-title">Salida detenida en patín</div>
+    <div class="page-sub">Mide el tiempo de los primeros metros con el video del celular · tú marcas los cuadros</div>
+    <div class="card" style="margin-bottom:1rem">
+      <div class="tv-nota" style="margin-top:0;margin-bottom:.8rem"><b>Cómo grabar:</b> celular apoyado y quieto, <b>de costado y perpendicular a la pista</b>, lo más lejos que puedas para ver toda la distancia (mejor 60, 120 o 240 fps). Pon un cono o marca en el piso en la <b>salida, a los 10 m y, si mides 20 m, a los 20 m</b>.<br><b>Cómo medir:</b> avanza hasta el primer cuadro en que el deportista <b>empieza a moverse</b> (salida) y luego hasta el primero en que la <b>primera rueda</b> (la del patín que va adelante) <b>toca o cruza</b> cada marca, igual que en carrera. Usa siempre el mismo criterio.</div>
+      <div class="fi-row">
+        <div class="fg"><label class="fl">Deportista</label>
+          <select class="fi" id="s10-dep-sel" onchange="s10MostrarHistorial()"><option value="">— Seleccionar —</option></select></div>
+        <div class="fg"><label class="fl">Fecha</label><input type="date" class="fi" id="s10-fecha"></div>
+      </div>
+      <div class="fg"><label class="fl">Distancia a medir</label>
+        <select class="fi" id="s10-dist" onchange="s10CambiaDist()">
+          <option value="10">10 m</option>
+          <option value="20" selected>20 m (con parcial a los 10 m)</option>
+        </select></div>
+      <div id="s10-player"></div>
+      <div class="stat-label" style="margin:.9rem 0 .4rem">Resultado</div>
+      <div id="s10-resultado" class="tv-res"><span style="color:var(--t3)">Carga un video para empezar.</span></div>
+      <button class="btn btn-primary btn-full" id="s10-btn-guardar" onclick="s10Guardar()" disabled style="margin-top:.8rem">🏁 Guardar salida</button>
+    </div>
+    <div class="card" id="s10-historial-wrap" style="display:none">
+      <div class="stat-label" style="margin-bottom:.5rem">Salidas registradas</div>
+      <div id="s10-historial"></div>
+    </div>
+  </div><!-- /test-tab-salida -->
 </section>
 
 <!-- ════════════════════════════
@@ -1495,7 +1523,7 @@ var CM_AREAS=[
 var _testTabActual = 'tiempos';
 function switchTestTab(tab, btn) {
   _testTabActual = tab;
-  ['tiempos','saltov','saltoh'].forEach(function(t){
+  ['tiempos','saltov','saltoh','salida'].forEach(function(t){
     var el = document.getElementById('test-tab-'+t);
     if(el) el.style.display = (t===tab) ? 'block' : 'none';
   });
@@ -1504,6 +1532,7 @@ function switchTestTab(tab, btn) {
   if(tab==='tiempos') ptInit();
   if(tab==='saltov') svInit();
   if(tab==='saltoh') shInit();
+  if(tab==='salida') s10Init();
 }
 function testInit() {
   var btn = document.querySelector('#sec-test .tab.on');
@@ -5534,7 +5563,7 @@ function tvMontar(p, contenedorId, opts){
   }
   h += '<div class="tv-marcas">';
   opts.marcas.forEach(function(m){
-    h += '<div class="tv-marca"><button class="btn btn-sm" style="border-color:'+m.color+';color:'+m.color+'" onclick="tvMarcar(\''+p+'\',\''+m.k+'\')">'+m.label+'</button>'
+    h += '<div class="tv-marca" id="'+p+'-row-'+m.k+'"><button class="btn btn-sm" style="border-color:'+m.color+';color:'+m.color+'" onclick="tvMarcar(\''+p+'\',\''+m.k+'\')">'+m.label+'</button>'
        + '<span class="tv-marca-val" id="'+p+'-m-'+m.k+'" onclick="tvIrAMarca(\''+p+'\',\''+m.k+'\')">sin marcar</span></div>';
   });
   h += '</div></div>';
@@ -5572,7 +5601,11 @@ function tvDetectarFps(p){
     tiempos.forEach(function(t){ if(!u.length || t>u[u.length-1]+0.0005) u.push(t); });
     if(u.length>=3){
       // promedio sobre todos los cuadros leídos y luego se ajusta a la velocidad estándar más cercana
-      var fps = (u.length-1)/(u[u.length-1]-u[0]);
+      // el navegador a veces se salta cuadros al reproducir: el intervalo más corto es el real
+      var dd = []; for(var j=1;j<u.length;j++) dd.push(u[j]-u[j-1]);
+      var mn = Math.min.apply(null, dd);
+      var cerca = dd.filter(function(x){ return x<=mn*1.15; });
+      var fps = 1/(cerca.reduce(function(a,b){return a+b;},0)/cerca.length);
       var estandar = [23.976,24,25,29.97,30,48,50,59.94,60,90,100,119.88,120,239.76,240], mejorE = null, difE = 0.04;
       estandar.forEach(function(e){ var r = Math.abs(e-fps)/e; if(r<difE){ difE = r; mejorE = e; } });
       fps = mejorE || Math.round(fps*100)/100;
@@ -5936,6 +5969,129 @@ async function shBorrar(depId, tid){
   try{ await syncToSheets(); }catch(e){ console.warn('sync falló', e); }
   shMostrarHistorial();
   toast('Salto borrado');
+}
+
+
+// ───────────── SALIDA DETENIDA (10 o 20 m) ─────────────
+var s10Reg = null;
+
+function s10Init(){
+  if(!TV.s10){
+    tvMontar('s10','s10-player',{
+      marcas:[
+        {k:'s',  label:'🟢 Marcar SALIDA (inicio del movimiento)', color:'#22c55e'},
+        {k:'m10',label:'🟡 Marcar 10 m (primera rueda)',               color:'#eab308'},
+        {k:'m20',label:'🔴 Marcar 20 m (primera rueda)',               color:'#ef4444'}
+      ],
+      alCambiar: s10Calcular
+    });
+    s10CambiaDist();
+  }
+  tvPoblarDeportistas('s10-dep-sel');
+  var f = document.getElementById('s10-fecha'); if(f && !f.value) f.value = tvFechaHoyISO();
+  s10MostrarHistorial();
+}
+
+function s10Dist(){ return parseInt(document.getElementById('s10-dist').value) || 10; }
+
+function s10CambiaDist(){
+  var st = TV.s10, d = s10Dist();
+  var fila = document.getElementById('s10-row-m20'); if(fila) fila.style.display = (d===20) ? 'flex' : 'none';
+  if(d===10){ delete st.marcas.m20; tvPintarMarcas('s10'); }
+  s10Calcular();
+  s10MostrarHistorial();
+}
+
+function s10Calcular(){
+  var res = document.getElementById('s10-resultado'), btn = document.getElementById('s10-btn-guardar');
+  var d = s10Dist(), st = TV.s10, cam = tvFpsCam('s10');
+  s10Reg = null; btn.disabled = true;
+  var tS = st.marcas.s, t10 = tvSegundos('s10','s','m10'), t20 = (d===20) ? tvSegundos('s10','s','m20') : null;
+  if(st.marcas.s==null){ res.innerHTML = '<span style="color:var(--t3)">Marca el cuadro de la salida.</span>'; return; }
+  if(t10===null){ res.innerHTML = '<span style="color:var(--t3)">Marca el cuadro en que la primera rueda cruza los 10 m.</span>'; return; }
+  if(t10<=0){ res.innerHTML = '<span style="color:var(--red)">El paso por los 10 m debe estar después de la salida.</span>'; return; }
+  var total = t10, parcial = null;
+  if(d===20){
+    if(t20===null){ res.innerHTML = '<div style="font-size:1.3rem;font-weight:700;color:var(--blue)">10 m: '+t10.toFixed(3)+' s</div><div style="color:var(--t3);font-size:.78rem">Marca ahora el cuadro en que la primera rueda cruza los 20 m.</div>'; return; }
+    if(t20<=t10){ res.innerHTML = '<span style="color:var(--red)">Los 20 m deben marcarse después de los 10 m.</span>'; return; }
+    total = t20; parcial = t20 - t10;
+  }
+  var kmh = d/total*3.6, prec = 1/cam;
+  var aviso = '';
+  if(total<1 || total>9) aviso = '<div style="color:var(--orange);font-size:.72rem;margin-top:.4rem">⚠ Tiempo poco habitual. Revisa los cuadros marcados y “Cámara grabó a” (¿era cámara lenta?).</div>';
+  var html = '';
+  if(d===20){
+    html += '<div style="display:flex;gap:1rem;flex-wrap:wrap;font-variant-numeric:tabular-nums">'
+      + '<div><div style="font-size:.7rem;color:var(--t3)">0–10 m</div><div style="font-size:1.4rem;font-weight:700;color:var(--blue)">'+t10.toFixed(3)+' s</div></div>'
+      + '<div><div style="font-size:.7rem;color:var(--t3)">10–20 m</div><div style="font-size:1.4rem;font-weight:700;color:var(--blue)">'+parcial.toFixed(3)+' s</div></div>'
+      + '<div><div style="font-size:.7rem;color:var(--t3)">Total 20 m</div><div style="font-size:1.4rem;font-weight:700;color:var(--green)">'+total.toFixed(3)+' s</div></div></div>';
+  } else {
+    html += '<div style="font-size:1.9rem;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums">'+total.toFixed(3)+' s</div><div style="font-size:.78rem;color:var(--t2)">10 m detenido</div>';
+  }
+  html += '<div style="font-size:.72rem;color:var(--t3);margin-top:.4rem">Velocidad media '+kmh.toFixed(1)+' km/h · precisión ±'+prec.toFixed(3)+' s por cuadro</div>' + aviso;
+  res.innerHTML = html;
+  s10Reg = { dist:d, total:Math.round(total*1000)/1000, p10:Math.round(t10*1000)/1000,
+             p1020: parcial===null ? null : Math.round(parcial*1000)/1000, fpsCam:cam };
+  btn.disabled = false;
+}
+
+async function s10Guardar(){
+  var depId = parseInt(document.getElementById('s10-dep-sel').value);
+  if(!depId){ toast('Selecciona un deportista','err'); return; }
+  if(!s10Reg){ toast('Marca los cuadros primero','err'); return; }
+  var a = ATHLETES.find(function(x){ return x.id===depId; }); if(!a) return;
+  var f = tvFechaDMY(document.getElementById('s10-fecha').value);
+  if(!athletesExtra[depId]) athletesExtra[depId] = {apodNm:'',apodTel:'',apodEmail:'',ingreso:'',historial:[]};
+  if(!athletesExtra[String(depId)]) athletesExtra[String(depId)] = athletesExtra[depId];
+  if(!Array.isArray(athletesExtra[depId].historial)) athletesExtra[depId].historial = [];
+  athletesExtra[depId].historial.push({
+    _tid:'h_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),
+    fecha:f, tipo:'test', testTipo:'salida', distancia:s10Reg.dist, tiempo:s10Reg.total,
+    parcial10:s10Reg.p10, parcial1020:s10Reg.p1020, fpsCam:s10Reg.fpsCam,
+    nota:'🏁 Salida detenida '+s10Reg.dist+' m: '+s10Reg.total+' s'
+  });
+  athletesExtra[String(depId)] = athletesExtra[depId];
+  var btn = document.getElementById('s10-btn-guardar'), txt = btn.textContent;
+  saveData(); btn.disabled = true; btn.textContent = 'Guardando...';
+  try{ await syncToSheets(); }catch(e){ console.warn('sync inmediato falló', e); }
+  btn.textContent = txt; btn.disabled = false;
+  s10MostrarHistorial();
+  toast(s10Reg.total+' s guardado para '+a.nm+' ✓');
+}
+
+function s10MostrarHistorial(){
+  var el = document.getElementById('s10-historial'), wrap = document.getElementById('s10-historial-wrap');
+  var depId = parseInt((document.getElementById('s10-dep-sel')||{}).value);
+  if(!el) return;
+  if(!depId){ wrap.style.display = 'none'; return; }
+  var regs = tvRegistrosDe(depId,'salida').slice().sort(function(x,y){ return tvParseFecha(y.fecha)-tvParseFecha(x.fecha); });
+  wrap.style.display = 'block';
+  if(!regs.length){ el.innerHTML = '<div class="empty" style="padding:.6rem">Sin salidas registradas</div>'; return; }
+  var mejor = {};
+  regs.forEach(function(r){ if(mejor[r.distancia]===undefined || r.tiempo<mejor[r.distancia]) mejor[r.distancia] = r.tiempo; });
+  el.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:.78rem">'
+    + '<tr style="color:var(--t3);text-align:left"><th style="padding:.3rem">Fecha</th><th>Dist.</th><th>Tiempo</th><th>0–10</th><th></th></tr>'
+    + regs.map(function(r){
+        var top = r.tiempo===mejor[r.distancia];
+        return '<tr style="border-top:1px solid var(--border)"><td style="padding:.4rem .3rem">'+r.fecha+'</td>'
+          + '<td>'+r.distancia+' m</td>'
+          + '<td style="font-weight:700;color:'+(top?'var(--green)':'var(--t1)')+'">'+r.tiempo.toFixed(3)+' s'+(top?' 🏆':'')+'</td>'
+          + '<td>'+(r.parcial10!=null?r.parcial10.toFixed(3):'—')+'</td>'
+          + '<td style="text-align:right"><button class="btn btn-sm btn-danger" onclick="s10Borrar('+depId+',\''+r._tid+'\')">✕</button></td></tr>';
+      }).join('') + '</table>'
+    + '<div class="tv-nota" style="margin-top:.4rem">🏆 = mejor tiempo de cada distancia.</div>';
+}
+
+async function s10Borrar(depId, tid){
+  if(!confirm('¿Borrar esta salida?')) return;
+  var ex = athletesExtra[depId] || athletesExtra[String(depId)];
+  if(!ex) return;
+  ex.historial = (ex.historial||[]).filter(function(h){ return h._tid!==tid; });
+  athletesExtra[depId] = ex; athletesExtra[String(depId)] = ex;
+  saveData();
+  try{ await syncToSheets(); }catch(e){ console.warn('sync falló', e); }
+  s10MostrarHistorial();
+  toast('Salida borrada');
 }
 
 </script>
