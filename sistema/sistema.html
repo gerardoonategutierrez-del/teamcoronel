@@ -1198,6 +1198,14 @@ body {
         <div id="modal-tiempos-tabla" style="margin-top:.6rem"></div>
       </div>
 
+      <!-- TEST FÍSICO: saltos y salida -->
+      <div id="modal-dep-test" style="display:none">
+        <hr class="divider">
+        <div class="stat-label" style="margin-bottom:.6rem">🎯 TEST FÍSICO · PROGRESIÓN</div>
+        <div id="modal-test-graficos"></div>
+        <div id="modal-test-analisis" style="margin-top:.4rem"></div>
+      </div>
+
       <!-- ANTROPOMETRÍA -->
       <div id="modal-dep-antro-wrap">
         <hr class="divider">
@@ -1837,6 +1845,7 @@ function abrirEditDep(id) {
   document.getElementById('modal-dep-apod-email').value = ex.apodEmail||'';
   renderHistorialDep(id);
   mostrarTiemposModal(id);
+  mostrarTestModal(id);
   mostrarAntro(id);
   mostrarMejoresTiempos(id);
   document.getElementById('mo-dep').classList.add('on');
@@ -4655,7 +4664,7 @@ function _testRegistros(depId){
 }
 
 // Gráfico de línea en SVG (mismo estilo que el de tiempos). Funciona desde 1 registro.
-function buildTestChart(datos, serie){
+function buildTestChart(datos, serie, pantalla){
   datos = datos.slice().sort(function(a,b){ return parseFechaCh(a.fecha)-parseFechaCh(b.fecha); });
   var W=520, H=180, pad={t:25,r:25,b:40,l:48}, iw=W-pad.l-pad.r, ih=H-pad.t-pad.b, n=datos.length;
   var vals = datos.map(serie.valor);
@@ -4677,7 +4686,7 @@ function buildTestChart(datos, serie){
     var v=serie.valor(h), x=xp(i), y=yp(v), fp=(h.fecha||'').split('/');
     var f = fp.length>=3 ? fp[0]+'/'+fp[1] : h.fecha;
     var esMejor = (v===mejorVal);
-    return '<circle cx="'+x+'" cy="'+y+'" r="'+(esMejor?5:4)+'" fill="'+serie.color+'" stroke="#ffffff" stroke-width="1.5"/>'
+    return '<circle cx="'+x+'" cy="'+y+'" r="'+(esMejor?5:4)+'" fill="'+serie.color+'" stroke="'+(pantalla?'#111827':'#ffffff')+'" stroke-width="1.5"/>'
       + '<text x="'+x+'" y="'+(y-9)+'" font-size="8.5" font-weight="'+(esMejor?'700':'400')+'" fill="'+serie.color+'" text-anchor="middle">'+v.toFixed(serie.dec)+'</text>'
       + '<text x="'+x+'" y="'+(H-6)+'" font-size="7.5" fill="rgba(107,114,128,.9)" text-anchor="middle">'+f+'</text>';
   }).join('');
@@ -4688,17 +4697,17 @@ function buildTestChart(datos, serie){
           + (d>=0?'\u25b2 ':'\u25bc ')+Math.abs(d).toFixed(serie.dec)+' '+serie.unidad+' desde el primer control</text>';
   }
   return '<svg viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg" style="width:100%;display:block">'
-    + '<rect width="'+W+'" height="'+H+'" fill="#ffffff"/>' + grid + line + dots + trend
+    + '<rect width="'+W+'" height="'+H+'" fill="'+(pantalla?'transparent':'#ffffff')+'"/>' + grid + line + dots + trend
     + '<text x="'+pad.l+'" y="14" font-size="8.5" fill="'+serie.color+'">\u25cf '+serie.label+' ('+serie.unidad+')</text></svg>';
 }
 
 // Devuelve [{label, svg:Element, serie, datos}] solo de las pruebas que tienen registros
-function _extraerGraficosTest(depId){
+function _extraerGraficosTest(depId, pantalla){
   var regs = _testRegistros(depId), out = [];
   TEST_SERIES.forEach(function(serie){
     var datos = regs.filter(serie.filtro);
     if(!datos.length) return;
-    var w = document.createElement('div'); w.innerHTML = buildTestChart(datos, serie);
+    var w = document.createElement('div'); w.innerHTML = buildTestChart(datos, serie, pantalla);
     out.push({ label:serie.label, svg:w.querySelector('svg'), serie:serie, datos:datos });
   });
   return out;
@@ -4718,6 +4727,19 @@ function _analizarTestLineas(graficos){
     }
     return t+' ('+d.length+' control'+(d.length>1?'es':'')+').';
   });
+}
+
+// Muestra los gráficos de test dentro de la ficha del deportista en la app
+function mostrarTestModal(id){
+  var wrap = document.getElementById('modal-dep-test'); if(!wrap) return;
+  var gr = _extraerGraficosTest(id, true);
+  if(!gr.length){ wrap.style.display = 'none'; return; }
+  wrap.style.display = 'block';
+  document.getElementById('modal-test-graficos').innerHTML = gr.map(function(g){
+    return '<div style="margin-bottom:1.1rem"><div style="font-size:.68rem;font-weight:700;color:var(--t3);margin-bottom:.35rem;text-transform:uppercase;letter-spacing:.5px">'+g.label+'</div>'+g.svg.outerHTML+'</div>';
+  }).join('');
+  document.getElementById('modal-test-analisis').innerHTML = '<div style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.3);border-radius:8px;padding:.6rem .75rem;font-size:.74rem;line-height:1.6;color:#86efac"><b style="display:block;font-size:.62rem;letter-spacing:1px;text-transform:uppercase;color:#22c55e;margin-bottom:.25rem">Análisis</b>'
+    + _analizarTestLineas(gr).join('<br>') + '</div>';
 }
 
 async function descargarFicha(id) {
