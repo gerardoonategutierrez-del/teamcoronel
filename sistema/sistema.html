@@ -310,6 +310,17 @@ body {
   transition: color .15s, border-color .15s;
 }
 .tab.on { color: var(--blue); border-bottom-color: var(--blue); }
+.tv-video { width:100%; max-height:48vh; background:#000; border-radius:10px; display:block; margin-top:.3rem; }
+.tv-info { text-align:center; font-size:.78rem; color:var(--t2); margin:.4rem 0 .2rem; font-variant-numeric:tabular-nums; }
+.tv-slider { width:100%; margin:.2rem 0 .5rem; }
+.tv-ctrl { display:flex; gap:.4rem; }
+.tv-ctrl .btn { flex:1; padding:.65rem .3rem; font-size:.9rem; }
+.tv-nota { font-size:.72rem; color:var(--t3); line-height:1.45; margin:.2rem 0 .8rem; }
+.tv-marcas { display:flex; flex-direction:column; gap:.5rem; }
+.tv-marca { display:flex; align-items:center; justify-content:space-between; gap:.6rem; }
+.tv-marca .btn { padding:.65rem .8rem; font-size:.82rem; }
+.tv-marca-val { font-size:.8rem; color:var(--t3); cursor:pointer; font-variant-numeric:tabular-nums; }
+.tv-res { background:var(--bg3, rgba(255,255,255,.03)); border:1px solid var(--border); border-radius:10px; padding:.8rem; min-height:3rem; }
 
 /* ═══════════════════════════════
    BADGES & TAGS
@@ -813,6 +824,7 @@ body {
 <section class="sec" id="sec-test">
   <div class="tabs" id="test-tabs">
     <button class="tab on" onclick="switchTestTab('tiempos',this)">⏱ Tiempos</button>
+    <button class="tab" onclick="switchTestTab('saltov',this)">🦘 Salto vertical</button>
   </div>
 
   <!-- TEST · TIEMPOS EN PISTA (contenido sin cambios, movido desde la antigua sección Tiempos) -->
@@ -871,6 +883,28 @@ body {
     </div>
   </div>
   </div><!-- /test-tab-tiempos -->
+
+  <!-- TEST · SALTO VERTICAL -->
+  <div id="test-tab-saltov" style="display:none">
+    <div class="page-title">Salto vertical</div>
+    <div class="page-sub">Mide la altura con el video del celular · tú marcas despegue y aterrizaje</div>
+    <div class="card" style="margin-bottom:1rem">
+      <div class="tv-nota" style="margin-top:0;margin-bottom:.8rem"><b>Cómo grabar:</b> celular apoyado y quieto, de costado, con el cuerpo completo en el video. Mejor en cámara lenta (120 o 240).<br><b>Cómo medir:</b> avanza hasta el primer cuadro donde los pies ya no tocan el suelo (despegue) y luego hasta el primero donde vuelven a tocar (aterrizaje).</div>
+      <div class="fi-row">
+        <div class="fg"><label class="fl">Deportista</label>
+          <select class="fi" id="sv-dep-sel" onchange="svMostrarHistorial()"><option value="">— Seleccionar —</option></select></div>
+        <div class="fg"><label class="fl">Fecha</label><input type="date" class="fi" id="sv-fecha"></div>
+      </div>
+      <div id="sv-player"></div>
+      <div class="stat-label" style="margin:.9rem 0 .4rem">Resultado</div>
+      <div id="sv-resultado" class="tv-res"><span style="color:var(--t3)">Carga un video para empezar.</span></div>
+      <button class="btn btn-primary btn-full" id="sv-btn-guardar" onclick="svGuardar()" disabled style="margin-top:.8rem">🦘 Guardar salto</button>
+    </div>
+    <div class="card" id="sv-historial-wrap" style="display:none">
+      <div class="stat-label" style="margin-bottom:.5rem">Saltos registrados</div>
+      <div id="sv-historial"></div>
+    </div>
+  </div><!-- /test-tab-saltov -->
 </section>
 
 <!-- ════════════════════════════
@@ -1430,13 +1464,14 @@ var CM_AREAS=[
 var _testTabActual = 'tiempos';
 function switchTestTab(tab, btn) {
   _testTabActual = tab;
-  ['tiempos'].forEach(function(t){
+  ['tiempos','saltov'].forEach(function(t){
     var el = document.getElementById('test-tab-'+t);
     if(el) el.style.display = (t===tab) ? 'block' : 'none';
   });
   document.querySelectorAll('#sec-test .tab').forEach(function(b){ b.classList.remove('on'); });
   if(btn) btn.classList.add('on');
   if(tab==='tiempos') ptInit();
+  if(tab==='saltov') svInit();
 }
 function testInit() {
   var btn = document.querySelector('#sec-test .tab.on');
@@ -1807,7 +1842,7 @@ function renderHistorialDep(id) {
   var el=document.getElementById('modal-dep-historial');
   if(!el) return;
   // Exclude tiempos from observaciones (shown in their own section)
-  var obsHist = hist.filter(function(h){ return h.tipo !== 'tiempo'; });
+  var obsHist = hist.filter(function(h){ return h.tipo !== 'tiempo' && h.tipo !== 'test'; });
   el.innerHTML=obsHist.length
     ? obsHist.map(function(h){
         // Clean nota: remove "🧠 ANÁLISIS COACH" header line if present
@@ -4541,7 +4576,7 @@ async function descargarFicha(id) {
   var a = ATHLETES.find(function(x){ return x.id===id; });
   if(!a) return;
   var ex          = athletesExtra[id] || athletesExtra[String(id)] || {};
-  var hist        = (ex.historial||[]).filter(function(h){ return h.tipo!=='tiempo'; }).slice().reverse();
+  var hist        = (ex.historial||[]).filter(function(h){ return h.tipo!=='tiempo' && h.tipo!=='test'; }).slice().reverse();
   var histTiempos = (ex.historial||[]).filter(function(h){ return h.tipo==='tiempo'; });
   var antro = ANTROPOMETRIA ? (ANTROPOMETRIA[id]||ANTROPOMETRIA[String(id)]) : null;
   var hoy   = new Date();
@@ -5171,7 +5206,7 @@ function iaBuildContext(id) {
   var ex = athletesExtra[id] || athletesExtra[String(id)] || {};
   var hist = (ex.historial||[]).slice().reverse();
   var histTiempos = hist.filter(function(h){ return h.tipo==='tiempo'; }).slice(0,5);
-  var histOtros = hist.filter(function(h){ return h.tipo!=='tiempo'; }).slice(0,5);
+  var histOtros = hist.filter(function(h){ return h.tipo!=='tiempo' && h.tipo!=='test'; }).slice(0,5);
   var antro = ANTROPOMETRIA[id] || ANTROPOMETRIA[String(id)];
 
   var lines = [];
@@ -5424,6 +5459,257 @@ async function iaEnviar() {
   } finally {
     btn.disabled = false;
   }
+}
+
+
+// ═══════════════════════════════════════════════════════════
+// TEST · VIDEO CUADRO A CUADRO (reutilizable) + SALTO VERTICAL
+// El video se queda en el celular: no se sube a ningún servidor.
+// ═══════════════════════════════════════════════════════════
+var TV = {};   // estado por herramienta (prefijo: 'sv', más adelante 'sh', 's10')
+
+function tvMontar(p, contenedorId, opts){
+  // opts: {marcas:[{k,label,color}], alCambiar:fn}
+  TV[p] = { frameDur:1/30, frame:0, total:0, marcas:{}, listo:false, url:null, opts:opts };
+  var h = '';
+  h += '<div class="fg"><label class="fl">1 · Video del celular</label>'
+     + '<input type="file" class="fi" id="'+p+'-file" accept="video/*" onchange="tvCargar(\''+p+'\',this)"></div>';
+  h += '<div id="'+p+'-zona" style="display:none">';
+  h += '<video id="'+p+'-video" class="tv-video" playsinline muted preload="auto"></video>';
+  h += '<div class="tv-info" id="'+p+'-info">Cuadro 0</div>';
+  h += '<input type="range" id="'+p+'-slider" class="tv-slider" min="0" max="0" value="0" step="1" oninput="tvIrA(\''+p+'\',parseInt(this.value))">';
+  h += '<div class="tv-ctrl">'
+     + '<button class="btn btn-sm" onclick="tvPaso(\''+p+'\',-10)">« 10</button>'
+     + '<button class="btn btn-sm" onclick="tvPaso(\''+p+'\',-1)">‹ 1</button>'
+     + '<button class="btn btn-sm" onclick="tvPaso(\''+p+'\',1)">1 ›</button>'
+     + '<button class="btn btn-sm" onclick="tvPaso(\''+p+'\',10)">10 »</button></div>';
+  h += '<div class="fi-row" style="margin-top:.7rem">'
+     + '<div class="fg"><label class="fl">Cuadros por seg. del archivo</label>'
+     + '<input type="number" class="fi" id="'+p+'-fps-arch" value="30" min="1" max="1000" step="0.01" onchange="tvFpsCambio(\''+p+'\')"></div>'
+     + '<div class="fg"><label class="fl">Cámara grabó a (fps)</label>'
+     + '<select class="fi" id="'+p+'-fps-cam" onchange="tvFpsCambio(\''+p+'\')">'
+     + '<option value="24">24</option><option value="30" selected>30 (normal)</option><option value="60">60</option>'
+     + '<option value="120">120 (cámara lenta)</option><option value="240">240 (cámara lenta)</option></select></div></div>';
+  h += '<div class="tv-nota">Si grabaste en <b>cámara lenta</b>, elige 120 o 240 en “Cámara grabó a”. Con video normal déjalo igual al del archivo.</div>';
+  h += '<div class="tv-marcas">';
+  opts.marcas.forEach(function(m){
+    h += '<div class="tv-marca"><button class="btn btn-sm" style="border-color:'+m.color+';color:'+m.color+'" onclick="tvMarcar(\''+p+'\',\''+m.k+'\')">'+m.label+'</button>'
+       + '<span class="tv-marca-val" id="'+p+'-m-'+m.k+'" onclick="tvIrAMarca(\''+p+'\',\''+m.k+'\')">sin marcar</span></div>';
+  });
+  h += '</div></div>';
+  document.getElementById(contenedorId).innerHTML = h;
+}
+
+function tvVideo(p){ return document.getElementById(p+'-video'); }
+
+function tvCargar(p, input){
+  var f = input.files && input.files[0];
+  if(!f) return;
+  var st = TV[p], v = tvVideo(p);
+  if(st.url) URL.revokeObjectURL(st.url);
+  st.url = URL.createObjectURL(f);
+  st.marcas = {}; st.listo = false; st.frame = 0;
+  tvPintarMarcas(p);
+  v.onloadedmetadata = function(){
+    document.getElementById(p+'-zona').style.display = 'block';
+    tvDetectarFps(p);
+  };
+  v.onerror = function(){ toast('No se pudo abrir ese video. Prueba con otro archivo (MP4 o MOV).','err'); };
+  v.src = st.url;
+  v.load();
+}
+
+// Detecta los cuadros por segundo del archivo leyendo los tiempos reales de cada cuadro
+function tvDetectarFps(p){
+  var v = tvVideo(p), st = TV[p], tiempos = [], terminado = false;
+  function terminar(){
+    if(terminado) return; terminado = true;
+    try{ v.pause(); }catch(e){}
+    var u = [];
+    tiempos.forEach(function(t){ if(!u.length || t>u[u.length-1]+0.0005) u.push(t); });
+    if(u.length>=3){
+      // promedio sobre todos los cuadros leídos y luego se ajusta a la velocidad estándar más cercana
+      var fps = (u.length-1)/(u[u.length-1]-u[0]);
+      var estandar = [23.976,24,25,29.97,30,48,50,59.94,60,90,100,119.88,120,239.76,240], mejorE = null, difE = 0.04;
+      estandar.forEach(function(e){ var r = Math.abs(e-fps)/e; if(r<difE){ difE = r; mejorE = e; } });
+      fps = mejorE || Math.round(fps*100)/100;
+      if(fps>=5 && fps<=1000){
+        document.getElementById(p+'-fps-arch').value = fps;
+        var sel = document.getElementById(p+'-fps-cam'), mejor = 30, dif = 1e9;
+        [24,30,60,120,240].forEach(function(o){ if(Math.abs(o-fps)<dif){ dif=Math.abs(o-fps); mejor=o; } });
+        sel.value = String(mejor);
+      }
+    }
+    tvFpsCambio(p);
+    tvIrA(p, 0);
+  }
+  if(v.requestVideoFrameCallback){
+    var cb = function(now, meta){
+      tiempos.push(meta.mediaTime);
+      if(tiempos.length < 12) v.requestVideoFrameCallback(cb); else terminar();
+    };
+    v.muted = true; v.playbackRate = 0.5;
+    v.requestVideoFrameCallback(cb);
+    var pr = v.play(); if(pr && pr.catch) pr.catch(function(){});
+    setTimeout(terminar, 1800);
+  } else {
+    terminar();
+  }
+}
+
+function tvFpsArch(p){ var x = parseFloat(document.getElementById(p+'-fps-arch').value); return (x>0)?x:30; }
+function tvFpsCam(p){ var x = parseFloat(document.getElementById(p+'-fps-cam').value); return (x>0)?x:30; }
+
+function tvFpsCambio(p){
+  var st = TV[p], v = tvVideo(p);
+  st.frameDur = 1/tvFpsArch(p);
+  st.total = Math.max(1, Math.floor((v.duration||0)/st.frameDur));
+  var sl = document.getElementById(p+'-slider');
+  sl.max = st.total-1;
+  st.listo = true;
+  tvIrA(p, Math.min(st.frame, st.total-1));
+  if(st.opts.alCambiar) st.opts.alCambiar(p);
+}
+
+function tvIrA(p, n){
+  var st = TV[p]; if(!st || !st.listo) return;
+  n = Math.max(0, Math.min(st.total-1, n));
+  st.frame = n;
+  var v = tvVideo(p);
+  v.currentTime = (n+0.5)*st.frameDur;   // centro del cuadro, evita errores de redondeo
+  document.getElementById(p+'-slider').value = n;
+  document.getElementById(p+'-info').textContent = 'Cuadro '+n+' de '+(st.total-1)+'  ·  '+(n*st.frameDur).toFixed(3)+' s';
+}
+function tvPaso(p, d){ var st = TV[p]; if(st && st.listo) tvIrA(p, st.frame+d); }
+
+function tvMarcar(p, k){
+  var st = TV[p]; if(!st || !st.listo){ toast('Primero carga un video','err'); return; }
+  st.marcas[k] = st.frame;
+  tvPintarMarcas(p);
+  if(st.opts.alCambiar) st.opts.alCambiar(p);
+}
+function tvIrAMarca(p, k){ var st = TV[p]; if(st && st.marcas[k]!=null) tvIrA(p, st.marcas[k]); }
+function tvPintarMarcas(p){
+  var st = TV[p];
+  st.opts.marcas.forEach(function(m){
+    var el = document.getElementById(p+'-m-'+m.k); if(!el) return;
+    el.textContent = (st.marcas[m.k]!=null) ? 'cuadro '+st.marcas[m.k] : 'sin marcar';
+    el.style.color = (st.marcas[m.k]!=null) ? m.color : 'var(--t3)';
+  });
+}
+// segundos reales entre dos marcas (usa los fps reales de la cámara)
+function tvSegundos(p, kA, kB){
+  var st = TV[p]; if(st.marcas[kA]==null || st.marcas[kB]==null) return null;
+  return (st.marcas[kB]-st.marcas[kA]) / tvFpsCam(p);
+}
+
+function tvFechaHoyISO(){
+  var h=new Date(); return h.getFullYear()+'-'+(h.getMonth()+1<10?'0':'')+(h.getMonth()+1)+'-'+(h.getDate()<10?'0':'')+h.getDate();
+}
+function tvFechaDMY(iso){
+  if(!iso){ var h=new Date(); return (h.getDate()<10?'0':'')+h.getDate()+'/'+(h.getMonth()<9?'0':'')+(h.getMonth()+1)+'/'+h.getFullYear(); }
+  var q = iso.split('-'); return q[2]+'/'+q[1]+'/'+q[0];
+}
+function tvPoblarDeportistas(selId){
+  var sel = document.getElementById(selId);
+  if(!sel || sel.options.length>1) return;
+  ATHLETES.forEach(function(a){
+    var o = document.createElement('option'); o.value = a.id; o.textContent = a.ap+' '+a.nm; sel.appendChild(o);
+  });
+}
+function tvRegistrosDe(depId, testTipo){
+  var ex = athletesExtra[depId] || athletesExtra[String(depId)] || {};
+  return (ex.historial||[]).filter(function(h){ return h.tipo==='test' && h.testTipo===testTipo; });
+}
+function tvParseFecha(f){ var q=(f||'').split('/'); return q.length===3 ? new Date(+q[2],+q[1]-1,+q[0]).getTime() : 0; }
+
+// ───────────── SALTO VERTICAL ─────────────
+var svReg = { altura:null, vuelo:null };
+
+function svInit(){
+  if(!TV.sv){
+    tvMontar('sv','sv-player',{
+      marcas:[{k:'d',label:'🟢 Marcar DESPEGUE',color:'#22c55e'},{k:'a',label:'🔴 Marcar ATERRIZAJE',color:'#ef4444'}],
+      alCambiar: svCalcular
+    });
+  }
+  tvPoblarDeportistas('sv-dep-sel');
+  var f = document.getElementById('sv-fecha'); if(f && !f.value) f.value = tvFechaHoyISO();
+  svMostrarHistorial();
+}
+
+function svCalcular(){
+  var res = document.getElementById('sv-resultado'), btn = document.getElementById('sv-btn-guardar');
+  svReg = { altura:null, vuelo:null };
+  btn.disabled = true;
+  var t = tvSegundos('sv','d','a');
+  if(t===null){ res.innerHTML = '<span style="color:var(--t3)">Marca el despegue y el aterrizaje para ver la altura.</span>'; return; }
+  if(t<=0){ res.innerHTML = '<span style="color:var(--red)">El aterrizaje debe estar después del despegue.</span>'; return; }
+  var g = 9.81, h = g*t*t/8*100;                 // cm
+  var err = g*t*(1/tvFpsCam('sv'))/4*100;        // cm por 1 cuadro de diferencia
+  var aviso = '';
+  if(h>90 || t>1.0) aviso = '<div style="color:var(--orange);font-size:.72rem;margin-top:.4rem">⚠ Valor muy alto para un salto vertical. Revisa “Cámara grabó a” (¿era cámara lenta?) y los cuadros marcados.</div>';
+  else if(t<0.15) aviso = '<div style="color:var(--orange);font-size:.72rem;margin-top:.4rem">⚠ Tiempo de vuelo muy corto. Revisa los cuadros marcados.</div>';
+  res.innerHTML = '<div style="font-size:1.9rem;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums">'+h.toFixed(1)+' cm</div>'
+    + '<div style="font-size:.74rem;color:var(--t3)">Tiempo de vuelo '+t.toFixed(3)+' s · precisión ±'+err.toFixed(1)+' cm por cuadro</div>'+aviso;
+  svReg = { altura:Math.round(h*10)/10, vuelo:Math.round(t*1000)/1000 };
+  btn.disabled = false;
+}
+
+async function svGuardar(){
+  var depId = parseInt(document.getElementById('sv-dep-sel').value);
+  if(!depId){ toast('Selecciona un deportista','err'); return; }
+  if(svReg.altura===null){ toast('Marca despegue y aterrizaje primero','err'); return; }
+  var a = ATHLETES.find(function(x){ return x.id===depId; }); if(!a) return;
+  var f = tvFechaDMY(document.getElementById('sv-fecha').value);
+  if(!athletesExtra[depId]) athletesExtra[depId] = {apodNm:'',apodTel:'',apodEmail:'',ingreso:'',historial:[]};
+  if(!athletesExtra[String(depId)]) athletesExtra[String(depId)] = athletesExtra[depId];
+  if(!Array.isArray(athletesExtra[depId].historial)) athletesExtra[depId].historial = [];
+  athletesExtra[depId].historial.push({
+    _tid:'h_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),
+    fecha:f, tipo:'test', testTipo:'saltoV',
+    altura:svReg.altura, vuelo:svReg.vuelo, fpsCam:tvFpsCam('sv'),
+    nota:'🦘 Salto vertical: '+svReg.altura+' cm (vuelo '+svReg.vuelo+' s)'
+  });
+  athletesExtra[String(depId)] = athletesExtra[depId];
+  var btn = document.getElementById('sv-btn-guardar'), txt = btn.textContent;
+  saveData(); btn.disabled = true; btn.textContent = 'Guardando...';
+  try{ await syncToSheets(); }catch(e){ console.warn('sync inmediato falló', e); }
+  btn.textContent = txt; btn.disabled = false;
+  svMostrarHistorial();
+  toast(svReg.altura+' cm guardado para '+a.nm+' ✓');
+}
+
+function svMostrarHistorial(){
+  var el = document.getElementById('sv-historial'), wrap = document.getElementById('sv-historial-wrap');
+  var depId = parseInt((document.getElementById('sv-dep-sel')||{}).value);
+  if(!el) return;
+  if(!depId){ wrap.style.display = 'none'; return; }
+  var regs = tvRegistrosDe(depId,'saltoV').slice().sort(function(x,y){ return tvParseFecha(y.fecha)-tvParseFecha(x.fecha); });
+  wrap.style.display = 'block';
+  if(!regs.length){ el.innerHTML = '<div class="empty" style="padding:.6rem">Sin saltos registrados</div>'; return; }
+  var mejor = Math.max.apply(null, regs.map(function(r){ return r.altura; }));
+  el.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:.8rem">'
+    + '<tr style="color:var(--t3);text-align:left"><th style="padding:.3rem">Fecha</th><th>Altura</th><th>Vuelo</th><th></th></tr>'
+    + regs.map(function(r){
+        var top = r.altura===mejor;
+        return '<tr style="border-top:1px solid var(--border)"><td style="padding:.4rem .3rem">'+r.fecha+'</td>'
+          + '<td style="font-weight:700;color:'+(top?'var(--green)':'var(--t1)')+'">'+r.altura+' cm'+(top?' 🏆':'')+'</td>'
+          + '<td>'+r.vuelo+' s</td>'
+          + '<td style="text-align:right"><button class="btn btn-sm btn-danger" onclick="svBorrar('+depId+',\''+r._tid+'\')">✕</button></td></tr>';
+      }).join('') + '</table>';
+}
+
+async function svBorrar(depId, tid){
+  if(!confirm('¿Borrar este salto?')) return;
+  var ex = athletesExtra[depId] || athletesExtra[String(depId)];
+  if(!ex) return;
+  ex.historial = (ex.historial||[]).filter(function(h){ return h._tid!==tid; });
+  athletesExtra[depId] = ex; athletesExtra[String(depId)] = ex;
+  saveData();
+  try{ await syncToSheets(); }catch(e){ console.warn('sync falló', e); }
+  svMostrarHistorial();
+  toast('Salto borrado');
 }
 
 </script>
