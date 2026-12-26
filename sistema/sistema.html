@@ -6480,7 +6480,7 @@ var TC_ANALISIS = {
     req:['sh','hip','kn','an','toe'],
     calc:function(P,o){
       var d=o.dir, tib=tcLen(tcV(P.an,P.kn)), M=[];
-      M.push({k:'rod', label:'Flexión de rodilla (cadera–rodilla–tobillo)', valor:tcAng3(P.hip,P.kn,P.an), unidad:'°', dec:0, nota:'180° = pierna recta; menor = más flexión'});
+      M.push({k:'rod', label:'Flexión de rodilla (cadera–rodilla–tobillo)', valor:tcAng3(P.hip,P.kn,P.an), unidad:'°', dec:0, nota:'180° = pierna recta; menor = más flexión', ref:'Referencia general (Lince Store): ≈ 90° en la posición básica'});
       M.push({k:'cad', label:'Flexión de cadera (hombro–cadera–rodilla)', valor:tcAng3(P.sh,P.hip,P.kn), unidad:'°', dec:0, nota:'180° = tronco alineado con el muslo'});
       M.push({k:'tob', label:'Ángulo de tobillo (rodilla–tobillo–punta)', valor:tcAng3(P.kn,P.an,P.toe), unidad:'°', dec:0, nota:'menor = más flexión del tobillo'});
       M.push({k:'tro', label:'Inclinación del tronco', valor:tcDeg(Math.atan2((P.sh.x-P.hip.x)*d,(P.hip.y-P.sh.y))), unidad:'°', dec:0, nota:'respecto de la vertical; + = hacia adelante'});
@@ -6579,6 +6579,81 @@ var TC_ANALISIS = {
       ];
     }
   },
+
+  equilibrio: {
+    nombre:'Equilibrio y centro de gravedad sobre el patín', usaDir:true,
+    ayuda:'<b>Cómo registrar:</b> de costado y con el cuerpo completo, patín asentado. Marca el ombligo y el <b>centro de la rueda delantera y de la trasera</b> del patín de apoyo. Mide si el cuerpo queda centrado sobre el patín y si el patín está plano.',
+    puntos:[
+      {k:'nv', label:'1 · Ombligo',        color:TC_COL.a, corto:'O',  pista:'Toca el <b>ombligo</b> (centro del abdomen).'},
+      {k:'rf', label:'2 · Rueda delantera', color:TC_COL.b, corto:'RD', pista:'Toca el <b>centro de la rueda delantera</b> del patín de apoyo.'},
+      {k:'rr', label:'3 · Rueda trasera',   color:TC_COL.c, corto:'RT', pista:'Toca el <b>centro de la rueda trasera</b> del mismo patín.'},
+      TC_SUELO ],
+    lineas:[['rf','rr']],
+    req:['nv','rf','rr'],
+    calc:function(P,o){
+      var largo = tcLen(tcV(P.rr,P.rf)); if(!largo) return [];
+      var d = o.dir;
+      return [
+        {k:'cg',  label:'Ombligo respecto del centro del patín', valor:((P.nv.x-(P.rf.x+P.rr.x)/2)*d)/largo*100, unidad:'% largo del patín', dec:0, nota:'0 = justo sobre el centro; + = adelantado, − = atrasado', ref:'Criterio descriptivo (Bont / Lince): ombligo sobre el centro del patín y centro de gravedad adelantado'},
+        {k:'pat', label:'Inclinación del patín respecto del suelo', valor:tcDeg(Math.atan2(P.rf.y-P.rr.y, (P.rf.x-P.rr.x)*d)), unidad:'°', dec:1, nota:'0° = patín plano; + = punta más baja; − = talón más bajo'}
+      ];
+    }
+  },
+  anchos: {
+    nombre:'Ancho de los patines respecto de los hombros (frontal)',
+    ayuda:'<b>Cómo registrar:</b> de frente o de espalda, con los dos patines apoyados. Marca los dos hombros y el centro de cada patín sobre el suelo.',
+    puntos:[
+      {k:'shA', label:'1 · Hombro izq. (imagen)', color:TC_COL.a, corto:'HI', pista:'Toca el <b>hombro que queda a la izquierda de la imagen</b>.'},
+      {k:'shB', label:'2 · Hombro der. (imagen)', color:TC_COL.b, corto:'HD', pista:'Toca el <b>hombro que queda a la derecha de la imagen</b>.'},
+      {k:'fA',  label:'3 · Patín izq. (imagen)',  color:TC_COL.c, corto:'PI', pista:'Toca el <b>centro del patín</b> que queda a la izquierda de la imagen, a nivel del suelo.'},
+      {k:'fB',  label:'4 · Patín der. (imagen)',  color:TC_COL.d, corto:'PD', pista:'Toca el <b>centro del patín</b> que queda a la derecha de la imagen, a nivel del suelo.'},
+      TC_SUELO ],
+    lineas:[['shA','shB'],['fA','fB']],
+    req:['shA','shB','fA','fB'],
+    calc:function(P,o){
+      var hom = Math.abs(P.shB.x-P.shA.x), pat = Math.abs(P.fB.x-P.fA.x); if(!hom) return [];
+      return [
+        {k:'anch', label:'Separación entre patines / ancho de hombros', valor:pat/hom*100, unidad:'%', dec:0, nota:'100% = patines a la misma anchura que los hombros', ref:'Criterio descriptivo (Lince Store): patines a la misma anchura que los hombros'},
+        {k:'inc',  label:'Inclinación de la línea de hombros', valor:tcDeg(Math.atan2(P.shB.y-P.shA.y, P.shB.x-P.shA.x)), unidad:'°', dec:1, nota:'0° = hombros nivelados; + = el lado derecho de la imagen más bajo'}
+      ];
+    }
+  },
+  supinacion: {
+    nombre:'Inclinación del tobillo hacia afuera (frontal)', usaPierna:true,
+    ayuda:'<b>Cómo registrar:</b> de frente o de espalda, pierna de apoyo. Marca el centro del tobillo y el <b>centro de la base del patín</b> (el punto del chasis justo debajo, entre las ruedas). Indica la pierna y desde dónde se ve.',
+    puntos:[
+      {k:'an',  label:'1 · Tobillo',         color:TC_COL.a, corto:'T', pista:'Toca el <b>centro del tobillo</b>.'},
+      {k:'base',label:'2 · Base del patín',  color:TC_COL.b, corto:'B', pista:'Toca el <b>centro de la base del patín</b>, a nivel del suelo, justo debajo del tobillo.'},
+      TC_SUELO ],
+    lineas:[['an','base']],
+    req:['an','base'],
+    calc:function(P,o){
+      var h = P.base.y-P.an.y; if(h<=0) return [];
+      var dx = P.an.x-P.base.x;
+      var medial = (o.pierna==='D' ? 1 : -1) * (o.vistaF==='espalda' ? -1 : 1);
+      var tilt = tcDeg(Math.atan2(Math.abs(dx), h));
+      var dir = tilt<0.5 ? 'vertical' : (dx*medial<0 ? 'tobillo inclinado hacia afuera' : 'tobillo inclinado hacia adentro');
+      return [ {k:'sup', label:'Inclinación del eje tobillo–base respecto de la vertical', valor:tilt, unidad:'°', dec:1, txt:dir, nota:'dirección según la pierna y la vista elegidas', ref:'Criterio descriptivo (Lince Store): tobillos con ligera inclinación hacia afuera'} ];
+    }
+  },
+  rodillas: {
+    nombre:'Rodillas que se tocan en el recobro (frontal o trasera)',
+    ayuda:'<b>Cómo registrar:</b> de frente o de espalda, en el cuadro en que el <b>pie libre pasa junto al de apoyo</b>. Marca la cadera de la pierna libre y las dos rodillas.',
+    puntos:[
+      {k:'hip', label:'1 · Cadera libre',   color:TC_COL.a, corto:'C',  pista:'Toca la <b>cadera de la pierna libre</b> (la que recobra).'},
+      {k:'knL', label:'2 · Rodilla libre',  color:TC_COL.b, corto:'RL', pista:'Toca la <b>rodilla de la pierna libre</b>.'},
+      {k:'knA', label:'3 · Rodilla apoyo',  color:TC_COL.c, corto:'RA', pista:'Toca la <b>rodilla de la pierna de apoyo</b>.'},
+      TC_SUELO ],
+    lineas:[['hip','knL']],
+    req:['hip','knL','knA'],
+    calc:function(P,o){
+      var muslo = tcLen(tcV(P.hip,P.knL)); if(!muslo) return [];
+      return [
+        {k:'sepH', label:'Separación horizontal entre rodillas', valor:Math.abs(P.knL.x-P.knA.x)/muslo*100, unidad:'% muslo', dec:0, nota:'0% = rodillas juntas', ref:'Criterio descriptivo (Lince Store): las dos rodillas se tocan en el recobro'},
+        {k:'sepV', label:'Diferencia de altura entre rodillas', valor:(P.knA.y-P.knL.y)/muslo*100, unidad:'% muslo', dec:0, nota:'+ = la rodilla libre queda más alta que la de apoyo'}
+      ];
+    }
+  },
   recobro: {
     nombre:'Recobro (vista lateral)', usaDir:true,
     ayuda:'<b>Cómo registrar:</b> de costado, en el cuadro en que la <b>pierna libre pasa junto a la de apoyo</b>. Marca la pierna libre (la que recobra) y el tobillo de la pierna de apoyo.',
@@ -6666,7 +6741,7 @@ function tcCalcular(){
   var suelo = st.pts.suelo && st.pts.suelo.length===2;
   res.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:.8rem">'
     + M.map(function(m){
-        return '<tr style="border-top:1px solid var(--border)"><td style="padding:.45rem .2rem;vertical-align:top"><div>'+m.label+'</div><div style="font-size:.66rem;color:var(--t3)">'+m.nota+'</div></td>'
+        return '<tr style="border-top:1px solid var(--border)"><td style="padding:.45rem .2rem;vertical-align:top"><div>'+m.label+'</div><div style="font-size:.66rem;color:var(--t3)">'+m.nota+'</div>'+(m.ref?'<div style="font-size:.64rem;color:var(--t4);font-style:italic">'+m.ref+'</div>':'')+'</td>'
           + '<td style="text-align:right;white-space:nowrap;padding:.45rem .2rem;vertical-align:top"><span style="font-size:1.05rem;font-weight:700;color:var(--blue)">'+m.valor.toFixed(m.dec)+'</span> <span style="font-size:.7rem;color:var(--t3)">'+m.unidad+'</span>'
           + (m.txt ? '<div style="font-size:.7rem;color:var(--orange)">'+m.txt+'</div>' : '')+'</td></tr>';
       }).join('') + '</table>'
