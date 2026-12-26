@@ -315,6 +315,8 @@ body {
 .tv-canvas { position:absolute; left:0; top:0; touch-action:none; cursor:crosshair; }
 .tv-modos { display:flex; gap:.4rem; margin-top:.7rem; }
 .tv-modo { flex:1 1 0; min-width:0; white-space:normal; padding:.5rem .2rem; font-size:.72rem; line-height:1.3; border-color:var(--c); color:var(--c); }
+.tv-modos-wrap { flex-wrap:wrap; }
+.tv-modos-wrap .tv-modo { flex:1 1 30%; }
 .tv-modo.on { background:var(--c); color:#fff; }
 .tv-modo.on .tv-marca-val { color:#fff !important; }
 .tv-info { text-align:center; font-size:.78rem; color:var(--t2); margin:.4rem 0 .2rem; font-variant-numeric:tabular-nums; }
@@ -833,6 +835,7 @@ body {
     <button class="tab" onclick="switchTestTab('saltov',this)">🦘 Salto vertical</button>
     <button class="tab" onclick="switchTestTab('saltoh',this)">↔ Salto horizontal</button>
     <button class="tab" onclick="switchTestTab('salida',this)">🏁 Salida detenida</button>
+    <button class="tab" onclick="switchTestTab('tecnica',this)">🧍 Técnica</button>
   </div>
 
   <!-- TEST · TIEMPOS EN PISTA (contenido sin cambios, movido desde la antigua sección Tiempos) -->
@@ -964,6 +967,39 @@ body {
       <div id="s10-historial"></div>
     </div>
   </div><!-- /test-tab-salida -->
+
+  <!-- TEST · TÉCNICA (postura) -->
+  <div id="test-tab-tecnica" style="display:none">
+    <div class="page-title">Técnica y postura</div>
+    <div class="page-sub">Ángulos y alineaciones sobre una foto o un video · tú marcas las articulaciones</div>
+    <div class="card" style="margin-bottom:1rem">
+      <div class="fi-row">
+        <div class="fg"><label class="fl">Deportista</label>
+          <select class="fi" id="tc-dep-sel" onchange="tcMostrarHistorial()"><option value="">— Seleccionar —</option></select></div>
+        <div class="fg"><label class="fl">Fecha</label><input type="date" class="fi" id="tc-fecha"></div>
+      </div>
+      <div class="fg"><label class="fl">Qué quieres medir</label>
+        <select class="fi" id="tc-analisis" onchange="tcCambiaAnalisis()"></select></div>
+      <div class="tv-nota" id="tc-ayuda" style="margin-top:0"></div>
+      <div class="fg" id="tc-op-dir" style="display:none"><label class="fl">El deportista mira hacia</label>
+        <select class="fi" id="tc-dir" onchange="tcCalcular()"><option value="der">la derecha de la imagen</option><option value="izq">la izquierda de la imagen</option></select></div>
+      <div class="fi-row" id="tc-op-pierna" style="display:none">
+        <div class="fg"><label class="fl">Pierna medida</label>
+          <select class="fi" id="tc-pierna" onchange="tcCalcular()"><option value="D">Derecha del deportista</option><option value="I">Izquierda del deportista</option></select></div>
+        <div class="fg"><label class="fl">Se ve de</label>
+          <select class="fi" id="tc-vistaf" onchange="tcCalcular()"><option value="frente">Frente</option><option value="espalda">Espalda</option></select></div>
+      </div>
+      <div id="tc-player"></div>
+      <div class="stat-label" style="margin:.9rem 0 .4rem">Resultado</div>
+      <div id="tc-resultado" class="tv-res"><span style="color:var(--t3)">Carga una foto o un video para empezar.</span></div>
+      <button class="btn btn-primary btn-full" id="tc-btn-guardar" onclick="tcGuardar()" disabled style="margin-top:.8rem">🧍 Guardar medición</button>
+      <button class="btn btn-full" id="tc-btn-img" onclick="tcDescargarImagen()" disabled style="margin-top:.4rem;background:none;border:1px solid var(--border);color:var(--t2)">🖼 Descargar imagen con las medidas</button>
+    </div>
+    <div class="card" id="tc-historial-wrap" style="display:none">
+      <div class="stat-label" style="margin-bottom:.5rem">Mediciones registradas</div>
+      <div id="tc-historial"></div>
+    </div>
+  </div><!-- /test-tab-tecnica -->
 </section>
 
 <!-- ════════════════════════════
@@ -1538,7 +1574,7 @@ var CM_AREAS=[
 var _testTabActual = 'tiempos';
 function switchTestTab(tab, btn) {
   _testTabActual = tab;
-  ['tiempos','saltov','saltoh','salida'].forEach(function(t){
+  ['tiempos','saltov','saltoh','salida','tecnica'].forEach(function(t){
     var el = document.getElementById('test-tab-'+t);
     if(el) el.style.display = (t===tab) ? 'block' : 'none';
   });
@@ -1548,6 +1584,7 @@ function switchTestTab(tab, btn) {
   if(tab==='saltov') svInit();
   if(tab==='saltoh') shInit();
   if(tab==='salida') s10Init();
+  if(tab==='tecnica') tcInit();
 }
 function testInit() {
   var btn = document.querySelector('#sec-test .tab.on');
@@ -5795,10 +5832,12 @@ function tvMontar(p, contenedorId, opts){
   TV[p] = { frameDur:1/30, frame:0, total:0, marcas:{}, pts:{}, modo:null, listo:false, url:null, opts:opts };
   var h = '';
   h += '<div class="fg"><label class="fl">1 · Video del celular</label>'
-     + '<input type="file" class="fi" id="'+p+'-file" accept="video/*" onchange="tvCargar(\''+p+'\',this)"></div>';
+     + '<input type="file" class="fi" id="'+p+'-file" accept="'+(opts.aceptaFoto?'video/*,image/*':'video/*')+'" onchange="tvCargar(\''+p+'\',this)"></div>';
   h += '<div id="'+p+'-zona" style="display:none">';
   h += '<div class="tv-wrap"><video id="'+p+'-video" class="tv-video" playsinline muted preload="auto"></video>'
+     + '<img id="'+p+'-img" class="tv-video" style="display:none" alt="">'
      + (opts.puntos ? '<canvas id="'+p+'-canvas" class="tv-canvas"></canvas>' : '') + '</div>';
+  h += '<div id="'+p+'-ctrlvideo">';
   h += '<div class="tv-info" id="'+p+'-info">Cuadro 0</div>';
   h += '<input type="range" id="'+p+'-slider" class="tv-slider" min="0" max="0" value="0" step="1" oninput="tvIrA(\''+p+'\',parseInt(this.value))">';
   h += '<div class="tv-ctrl">'
@@ -5813,13 +5852,10 @@ function tvMontar(p, contenedorId, opts){
      + '<select class="fi" id="'+p+'-fps-cam" onchange="tvFpsCambio(\''+p+'\')">'
      + '<option value="24">24</option><option value="30" selected>30 (normal)</option><option value="60">60</option>'
      + '<option value="120">120 (cámara lenta)</option><option value="240">240 (cámara lenta)</option></select></div></div>';
-  h += '<div class="tv-nota">Si grabaste en <b>cámara lenta</b>, elige 120 o 240 en “Cámara grabó a”. Con video normal déjalo igual al del archivo.</div></div>';
+  h += '<div class="tv-nota">Si grabaste en <b>cámara lenta</b>, elige 120 o 240 en “Cámara grabó a”. Con video normal déjalo igual al del archivo.</div></div></div>';
   if(opts.puntos){
-    h += '<div class="tv-modos">';
-    opts.puntos.forEach(function(m){
-      h += '<button class="btn btn-sm tv-modo" id="'+p+'-modo-'+m.k+'" style="--c:'+m.color+'" onclick="tvModo(\''+p+'\',\''+m.k+'\')">'+m.label+'<br><span class="tv-marca-val" id="'+p+'-p-'+m.k+'">sin marcar</span></button>';
-    });
-    h += '</div><div class="tv-nota" id="'+p+'-pista" style="margin-top:.5rem"></div>';
+    h += '<div class="tv-modos'+(opts.modosEnVarias?' tv-modos-wrap':'')+'" id="'+p+'-modos"></div>'
+       + '<div class="tv-nota" id="'+p+'-pista" style="margin-top:.5rem"></div>';
   }
   h += '<div class="tv-marcas">';
   opts.marcas.forEach(function(m){
@@ -5828,19 +5864,63 @@ function tvMontar(p, contenedorId, opts){
   });
   h += '</div></div>';
   document.getElementById(contenedorId).innerHTML = h;
+  if(opts.puntos) tvRenderModos(p);
 }
 
 function tvVideo(p){ return document.getElementById(p+'-video'); }
+// el medio que se está viendo: la foto o el video
+function tvMedio(p){ var st = TV[p]; return (st && st.esImg) ? document.getElementById(p+'-img') : tvVideo(p); }
+function tvMedioAncho(m){ return m.videoWidth || m.naturalWidth || m.clientWidth; }
+function tvMedioAlto(m){ return m.videoHeight || m.naturalHeight || m.clientHeight; }
+
+// Dibuja los botones de puntos según la definición actual (se puede cambiar sin recargar el medio)
+function tvRenderModos(p){
+  var st = TV[p], c = document.getElementById(p+'-modos'); if(!c) return;
+  c.innerHTML = st.opts.puntos.map(function(m){
+    return '<button class="btn btn-sm tv-modo" id="'+p+'-modo-'+m.k+'" style="--c:'+m.color+'" onclick="tvModo(\''+p+'\',\''+m.k+'\')">'+m.label
+         + '<br><span class="tv-marca-val" id="'+p+'-p-'+m.k+'">sin marcar</span></button>';
+  }).join('');
+  tvPintarPuntos(p);
+}
+// Cambia el conjunto de puntos (otro análisis) manteniendo la foto o el video cargado
+function tvSetPuntos(p, puntos, lineas){
+  var st = TV[p];
+  st.opts.puntos = puntos; st.opts.lineas = lineas || [];
+  st.pts = {}; st.ptFrame = {}; st.modo = null;
+  tvRenderModos(p);
+  if(puntos.length) tvModo(p, puntos[0].k);
+  tvDibujar(p);
+  if(st.opts.alCambiar) st.opts.alCambiar(p);
+}
 
 function tvCargar(p, input){
   var f = input.files && input.files[0];
   if(!f) return;
-  var st = TV[p], v = tvVideo(p);
+  var st = TV[p], v = tvVideo(p), im = document.getElementById(p+'-img');
   if(st.url) URL.revokeObjectURL(st.url);
   st.url = URL.createObjectURL(f);
-  st.marcas = {}; st.pts = {}; st.listo = false; st.frame = 0;
+  st.marcas = {}; st.pts = {}; st.ptFrame = {}; st.listo = false; st.frame = 0;
   tvPintarMarcas(p);
-  if(st.opts.puntos){ tvModo(p, st.opts.puntos[0].k); }
+  if(st.opts.puntos && st.opts.puntos.length){ tvModo(p, st.opts.puntos[0].k); }
+  tvPintarPuntos(p);
+  if(f.type && f.type.indexOf('image/')===0){
+    // FOTO: no hay cuadros ni fps
+    st.esImg = true;
+    v.style.display = 'none'; im.style.display = 'block';
+    document.getElementById(p+'-ctrlvideo').style.display = 'none';
+    im.onload = function(){
+      document.getElementById(p+'-zona').style.display = 'block';
+      st.total = 1; st.listo = true;
+      tvAjustarLienzo(p);
+      if(st.opts.alCambiar) st.opts.alCambiar(p);
+    };
+    im.onerror = function(){ toast('No se pudo abrir esa foto. Prueba con JPG o PNG.','err'); };
+    im.src = st.url;
+    return;
+  }
+  st.esImg = false;
+  im.style.display = 'none'; v.style.display = 'block';
+  document.getElementById(p+'-ctrlvideo').style.display = 'block';
   v.onloadedmetadata = function(){
     document.getElementById(p+'-zona').style.display = 'block';
     tvAjustarLienzo(p);
@@ -5962,13 +6042,13 @@ function tvParseFecha(f){ var q=(f||'').split('/'); return q.length===3 ? new Da
 
 // ───────────── PUNTOS SOBRE EL VIDEO (tocar la imagen) ─────────────
 function tvRect(p){
-  var v = tvVideo(p), W = v.clientWidth, H = v.clientHeight, vw = v.videoWidth||W, vh = v.videoHeight||H;
+  var v = tvMedio(p), W = v.clientWidth, H = v.clientHeight, vw = tvMedioAncho(v)||W, vh = tvMedioAlto(v)||H;
   var s = Math.min(W/vw, H/vh);
   return { s:s, ox:(W-vw*s)/2, oy:(H-vh*s)/2, W:W, H:H };
 }
 function tvAjustarLienzo(p){
   var c = document.getElementById(p+'-canvas'); if(!c) return;
-  var v = tvVideo(p); c.width = v.clientWidth; c.height = v.clientHeight;
+  var v = tvMedio(p); c.width = v.clientWidth; c.height = v.clientHeight;
   c.style.width = v.clientWidth+'px'; c.style.height = v.clientHeight+'px';
   if(!c._listo){
     c._listo = true;
@@ -5990,15 +6070,17 @@ function tvTocar(p, ev){
   var st = TV[p]; if(!st || !st.listo || !st.modo) return;
   var c = document.getElementById(p+'-canvas'), r = c.getBoundingClientRect(), g = tvRect(p);
   var x = (ev.clientX - r.left - g.ox)/g.s, y = (ev.clientY - r.top - g.oy)/g.s;
-  var v = tvVideo(p);
-  if(x<0||y<0||x>v.videoWidth||y>v.videoHeight) return;
+  var v = tvMedio(p);
+  if(x<0||y<0||x>tvMedioAncho(v)||y>tvMedioAlto(v)) return;
   var def = st.opts.puntos.find(function(m){ return m.k===st.modo; });
+  if(!def) return;
   if(def.dos){ // la referencia tiene 2 puntos: el 3.º toque reinicia
     var q = st.pts[st.modo] || [];
     if(q.length>=2) q = [];
     q.push({x:x,y:y}); st.pts[st.modo] = q;
   } else {
     st.pts[st.modo] = {x:x,y:y};
+    st.ptFrame = st.ptFrame || {}; st.ptFrame[st.modo] = st.frame;
   }
   tvPintarPuntos(p);
   tvDibujar(p);
@@ -6012,29 +6094,38 @@ function tvTocar(p, ev){
 }
 function tvPintarPuntos(p){
   var st = TV[p];
-  st.opts.puntos.forEach(function(m){
+  (st.opts.puntos||[]).forEach(function(m){
     var el = document.getElementById(p+'-p-'+m.k); if(!el) return;
     var q = st.pts[m.k], n = !q ? 0 : (m.dos ? q.length : 1), tot = m.dos ? 2 : 1;
     el.textContent = n===0 ? 'sin marcar' : (n<tot ? n+' de '+tot : '✓ listo');
     el.style.color = n===tot ? m.color : 'var(--t3)';
   });
 }
-function tvDibujar(p){
-  var c = document.getElementById(p+'-canvas'); if(!c) return;
-  var st = TV[p], x = c.getContext('2d'), g = tvRect(p);
-  x.clearRect(0,0,c.width,c.height);
+function tvDibujar(p, ctxExt, geoExt){
+  var c = document.getElementById(p+'-canvas'); if(!c && !ctxExt) return;
+  var st = TV[p], x = ctxExt || c.getContext('2d'), g = geoExt || tvRect(p);
+  if(!ctxExt) x.clearRect(0,0,c.width,c.height);
+  var k = geoExt ? (geoExt.k || 1) : 1;           // factor de tamaño para la imagen exportada
   function pt(q){ return { x:g.ox+q.x*g.s, y:g.oy+q.y*g.s }; }
   function cruz(q,col,txt){
-    var a = pt(q); x.strokeStyle = col; x.fillStyle = col; x.lineWidth = 2;
-    x.beginPath(); x.arc(a.x,a.y,9,0,6.2832); x.stroke();
-    x.beginPath(); x.moveTo(a.x-14,a.y); x.lineTo(a.x+14,a.y); x.moveTo(a.x,a.y-14); x.lineTo(a.x,a.y+14); x.stroke();
-    if(txt){ x.font = 'bold 12px sans-serif'; x.fillText(txt, a.x+11, a.y-11); }
+    var a = pt(q); x.strokeStyle = col; x.fillStyle = col; x.lineWidth = 2*k;
+    x.beginPath(); x.arc(a.x,a.y,9*k,0,6.2832); x.stroke();
+    x.beginPath(); x.moveTo(a.x-14*k,a.y); x.lineTo(a.x+14*k,a.y); x.moveTo(a.x,a.y-14*k); x.lineTo(a.x,a.y+14*k); x.stroke();
+    if(txt){ x.font = 'bold '+(12*k)+'px sans-serif'; x.fillText(txt, a.x+11*k, a.y-11*k); }
   }
-  st.opts.puntos.forEach(function(m){
+  // líneas del esqueleto (por ejemplo hombro-cadera-rodilla-tobillo)
+  (st.opts.lineas||[]).forEach(function(par){
+    var a = st.pts[par[0]], b = st.pts[par[1]];
+    if(a && b && !a.length && !b.length){
+      var pa = pt(a), pb = pt(b);
+      x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 2*k; x.beginPath(); x.moveTo(pa.x,pa.y); x.lineTo(pb.x,pb.y); x.stroke();
+    }
+  });
+  (st.opts.puntos||[]).forEach(function(m){
     var q = st.pts[m.k]; if(!q) return;
     if(m.dos){
       q.forEach(function(pp,i){ cruz(pp,m.color,m.corto+(i+1)); });
-      if(q.length===2){ var a=pt(q[0]), b=pt(q[1]); x.strokeStyle=m.color; x.lineWidth=2; x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x,b.y); x.stroke(); }
+      if(q.length===2){ var a=pt(q[0]), b=pt(q[1]); x.strokeStyle=m.color; x.lineWidth=2*k; x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x,b.y); x.stroke(); }
     } else cruz(q,m.color,m.corto);
   });
 }
@@ -6352,6 +6443,313 @@ async function s10Borrar(depId, tid){
   try{ await syncToSheets(); }catch(e){ console.warn('sync falló', e); }
   s10MostrarHistorial();
   toast('Salida borrada');
+}
+
+
+// ═══════════════════════════════════════════════════════════
+// TEST · TÉCNICA (postura): ángulos y alineaciones sobre foto o video
+// Tú marcas las articulaciones; la app calcula. Nada se sube a ningún servidor.
+// ═══════════════════════════════════════════════════════════
+var TC = { analisis:'alin_lat', res:null };
+
+function tcV(a,b){ return {x:b.x-a.x, y:b.y-a.y}; }
+function tcLen(v){ return Math.sqrt(v.x*v.x+v.y*v.y); }
+function tcAng3(a,b,c){            // ángulo en b entre b→a y b→c (0–180°)
+  var u = tcV(b,a), w = tcV(b,c), m = tcLen(u)*tcLen(w);
+  if(!m) return null;
+  return Math.acos(Math.max(-1, Math.min(1, (u.x*w.x+u.y*w.y)/m)))*180/Math.PI;
+}
+function tcDeg(r){ return r*180/Math.PI; }
+
+var TC_COL = { a:'#f97316', b:'#eab308', c:'#22c55e', d:'#06b6d4', e:'#a855f7', f:'#ec4899', suelo:'#9ca3af' };
+var TC_SUELO = { k:'suelo', label:'📐 Suelo (opcional)', color:'#9ca3af', dos:true, corto:'S',
+  pista:'Opcional: si el celular quedó inclinado, toca <b>2 puntos del suelo</b> (una línea del piso) y la app corrige los ángulos respecto al suelo.' };
+
+var TC_ANALISIS = {
+  alin_lat: {
+    nombre:'Alineación lateral (hombro–cadera–rodilla–tobillo)', usaDir:true,
+    ayuda:'<b>Cómo registrar:</b> de costado, cámara a la altura de la cadera y perpendicular al deportista, en posición de patinaje y con el cuerpo completo. Toca los puntos del lado que mira la cámara. Indica hacia dónde mira el deportista.',
+    puntos:[
+      {k:'sh',  label:'1 · Hombro',        color:TC_COL.a, corto:'H', pista:'Toca el <b>centro de la articulación del hombro</b>.'},
+      {k:'hip', label:'2 · Cadera',        color:TC_COL.b, corto:'C', pista:'Toca la <b>cadera</b> (trocánter, el hueso lateral de la cadera).'},
+      {k:'kn',  label:'3 · Rodilla',       color:TC_COL.c, corto:'R', pista:'Toca el <b>centro de la rodilla</b>.'},
+      {k:'an',  label:'4 · Tobillo',       color:TC_COL.d, corto:'T', pista:'Toca el <b>tobillo</b> (hueso lateral).'},
+      {k:'toe', label:'5 · Punta del pie', color:TC_COL.e, corto:'P', pista:'Toca la <b>punta de la bota o del patín</b>.'},
+      TC_SUELO ],
+    lineas:[['sh','hip'],['hip','kn'],['kn','an'],['an','toe']],
+    req:['sh','hip','kn','an','toe'],
+    calc:function(P,o){
+      var d=o.dir, tib=tcLen(tcV(P.an,P.kn)), M=[];
+      M.push({k:'rod', label:'Flexión de rodilla (cadera–rodilla–tobillo)', valor:tcAng3(P.hip,P.kn,P.an), unidad:'°', dec:0, nota:'180° = pierna recta; menor = más flexión'});
+      M.push({k:'cad', label:'Flexión de cadera (hombro–cadera–rodilla)', valor:tcAng3(P.sh,P.hip,P.kn), unidad:'°', dec:0, nota:'180° = tronco alineado con el muslo'});
+      M.push({k:'tob', label:'Ángulo de tobillo (rodilla–tobillo–punta)', valor:tcAng3(P.kn,P.an,P.toe), unidad:'°', dec:0, nota:'menor = más flexión del tobillo'});
+      M.push({k:'tro', label:'Inclinación del tronco', valor:tcDeg(Math.atan2((P.sh.x-P.hip.x)*d,(P.hip.y-P.sh.y))), unidad:'°', dec:0, nota:'respecto de la vertical; + = hacia adelante'});
+      M.push({k:'tib', label:'Inclinación de la tibia', valor:tcDeg(Math.atan2((P.kn.x-P.an.x)*d,(P.an.y-P.kn.y))), unidad:'°', dec:0, nota:'respecto de la vertical; + = rodilla adelante del tobillo'});
+      if(tib){
+        M.push({k:'oR', label:'Rodilla respecto de la vertical del tobillo', valor:(P.kn.x-P.an.x)*d/tib*100, unidad:'% tibia', dec:0, nota:'+ = adelante, − = atrás'});
+        M.push({k:'oC', label:'Cadera respecto de la vertical del tobillo', valor:(P.hip.x-P.an.x)*d/tib*100, unidad:'% tibia', dec:0, nota:'+ = adelante, − = atrás'});
+        M.push({k:'oH', label:'Hombro respecto de la vertical del tobillo', valor:(P.sh.x-P.an.x)*d/tib*100, unidad:'% tibia', dec:0, nota:'+ = adelante, − = atrás'});
+      }
+      return M;
+    }
+  },
+  alin_front: {
+    nombre:'Alineación frontal o trasera (pierna de apoyo)', usaPierna:true,
+    ayuda:'<b>Cómo registrar:</b> de frente o de espalda, cámara a la altura de la cadera y centrada en el deportista, en posición de patinaje. Marca la pierna de apoyo e indica cuál es y desde dónde se ve.',
+    puntos:[
+      {k:'sh',  label:'1 · Hombro',  color:TC_COL.a, corto:'H', pista:'Toca el <b>hombro del mismo lado</b> de la pierna medida.'},
+      {k:'hip', label:'2 · Cadera',  color:TC_COL.b, corto:'C', pista:'Toca la <b>articulación de la cadera</b> de la pierna medida.'},
+      {k:'kn',  label:'3 · Rodilla', color:TC_COL.c, corto:'R', pista:'Toca el <b>centro de la rodilla</b>.'},
+      {k:'an',  label:'4 · Tobillo', color:TC_COL.d, corto:'T', pista:'Toca el <b>centro del tobillo</b>.'},
+      TC_SUELO ],
+    lineas:[['sh','hip'],['hip','kn'],['kn','an']],
+    req:['sh','hip','kn','an'],
+    calc:function(P,o){
+      var M=[], tib=tcLen(tcV(P.an,P.kn)), ang=tcAng3(P.hip,P.kn,P.an);
+      M.push({k:'rodF', label:'Ángulo de rodilla (cadera–rodilla–tobillo)', valor:ang, unidad:'°', dec:0, nota:'180° = cadera, rodilla y tobillo alineados'});
+      if(tib && P.an.y!==P.hip.y){
+        var lineX = P.hip.x + (P.an.x-P.hip.x)*(P.kn.y-P.hip.y)/(P.an.y-P.hip.y);
+        var dx = P.kn.x - lineX;
+        var medial = (o.pierna==='D' ? 1 : -1) * (o.vistaF==='espalda' ? -1 : 1);
+        var dir = Math.abs(dx/tib*100)<2 ? 'alineada' : (dx*medial>0 ? 'hacia adentro (valgo)' : 'hacia afuera (varo)');
+        M.push({k:'desv', label:'Desviación de la rodilla', valor:Math.abs(dx)/tib*100, unidad:'% tibia', dec:0, txt:dir, nota:'respecto de la línea cadera–tobillo'});
+      }
+      var tr = tcDeg(Math.atan2(P.sh.x-P.hip.x, P.hip.y-P.sh.y));
+      M.push({k:'troL', label:'Inclinación lateral del tronco', valor:Math.abs(tr), unidad:'°', dec:0, txt:(Math.abs(tr)<1?'recto':(tr<0?'hacia la izquierda de la imagen':'hacia la derecha de la imagen')), nota:'hombro–cadera respecto de la vertical'});
+      var gl = tcDeg(Math.atan2(P.sh.x-P.an.x, P.an.y-P.sh.y));
+      M.push({k:'glob', label:'Línea hombro–tobillo respecto de la vertical', valor:Math.abs(gl), unidad:'°', dec:0, txt:(Math.abs(gl)<1?'recta':(gl<0?'hacia la izquierda de la imagen':'hacia la derecha de la imagen')), nota:'alineación global'});
+      return M;
+    }
+  },
+  empuje_lat: {
+    nombre:'Ángulo de empuje – vista lateral', usaDir:true,
+    ayuda:'<b>Cómo registrar:</b> de costado, en el cuadro de <b>máxima extensión de la pierna de empuje</b>. Marca la pierna que empuja.',
+    puntos:[
+      {k:'hip', label:'1 · Cadera',               color:TC_COL.b, corto:'C', pista:'Toca la <b>cadera</b> de la pierna que empuja.'},
+      {k:'kn',  label:'2 · Rodilla de empuje',    color:TC_COL.c, corto:'R', pista:'Toca la <b>rodilla</b> de la pierna que empuja.'},
+      {k:'an',  label:'3 · Tobillo de empuje',    color:TC_COL.d, corto:'T', pista:'Toca el <b>tobillo</b> de la pierna que empuja.'},
+      TC_SUELO ],
+    lineas:[['hip','kn'],['kn','an']],
+    req:['hip','kn','an'],
+    calc:function(P,o){
+      var M=[], largo=tcLen(tcV(P.hip,P.kn))+tcLen(tcV(P.kn,P.an));
+      var ang = tcDeg(Math.atan2(Math.abs(P.an.y-P.hip.y), Math.abs(P.an.x-P.hip.x)));
+      M.push({k:'empS', label:'Ángulo de la pierna de empuje con el suelo', valor:ang, unidad:'°', dec:0, nota:'90° = vertical; menor = empuje más tendido'});
+      M.push({k:'extR', label:'Extensión de rodilla de empuje', valor:tcAng3(P.hip,P.kn,P.an), unidad:'°', dec:0, nota:'180° = pierna totalmente extendida'});
+      if(largo) M.push({k:'atras', label:'Pie de empuje detrás de la cadera', valor:(P.hip.x-P.an.x)*o.dir/largo*100, unidad:'% pierna', dec:0, nota:'+ = el pie queda atrás de la cadera'});
+      return M;
+    }
+  },
+  empuje_front: {
+    nombre:'Ángulo de empuje – vista frontal o trasera',
+    ayuda:'<b>Cómo registrar:</b> de frente o de espalda, en el cuadro de <b>máxima apertura del empuje</b>. Marca la pierna que empuja.',
+    puntos:[
+      {k:'hip', label:'1 · Cadera',            color:TC_COL.b, corto:'C', pista:'Toca la <b>cadera</b> de la pierna que empuja.'},
+      {k:'kn',  label:'2 · Rodilla de empuje', color:TC_COL.c, corto:'R', pista:'Toca la <b>rodilla</b> de la pierna que empuja.'},
+      {k:'an',  label:'3 · Tobillo de empuje', color:TC_COL.d, corto:'T', pista:'Toca el <b>tobillo</b> de la pierna que empuja.'},
+      TC_SUELO ],
+    lineas:[['hip','kn'],['kn','an']],
+    req:['hip','kn','an'],
+    calc:function(P,o){
+      var ang = tcDeg(Math.atan2(Math.abs(P.an.y-P.hip.y), Math.abs(P.an.x-P.hip.x)));
+      return [
+        {k:'empS', label:'Ángulo lateral de empuje con el suelo', valor:ang, unidad:'°', dec:0, nota:'90° = pierna vertical; menor = empuje más abierto hacia el lado'},
+        {k:'aper', label:'Apertura respecto de la vertical', valor:90-ang, unidad:'°', dec:0, nota:'mayor = pierna más abierta'},
+        {k:'extR', label:'Extensión de rodilla de empuje', valor:tcAng3(P.hip,P.kn,P.an), unidad:'°', dec:0, nota:'180° = pierna totalmente extendida'}
+      ];
+    }
+  },
+  peso: {
+    nombre:'Traslado de peso (vista frontal o trasera)',
+    ayuda:'<b>Cómo registrar:</b> de frente o de espalda, cámara fija. Elige el <b>cuadro A</b> (antes de trasladar el peso) y marca cadera y pie de apoyo; luego avanza al <b>cuadro B</b> (ya trasladado) y marca de nuevo. Con una foto, usa una foto por cuadro.',
+    puntos:[
+      {k:'aH', label:'A · Cadera',       color:TC_COL.a, corto:'A-C', pista:'<b>Cuadro A.</b> Toca el <b>centro de la cadera</b>.'},
+      {k:'aF', label:'A · Pie de apoyo', color:TC_COL.b, corto:'A-P', pista:'<b>Cuadro A.</b> Toca el <b>centro del patín de apoyo</b> (a la altura del tobillo).'},
+      {k:'bH', label:'B · Cadera',       color:TC_COL.c, corto:'B-C', pista:'Ahora <b>avanza al cuadro B</b> y toca el <b>centro de la cadera</b>.'},
+      {k:'bF', label:'B · Pie de apoyo', color:TC_COL.d, corto:'B-P', pista:'<b>Cuadro B.</b> Toca el <b>centro del patín de apoyo</b>.'} ],
+    lineas:[['aH','aF'],['bH','bF']],
+    req:['aH','aF','bH','bF'],
+    calc:function(P,o){
+      var L = Math.abs(P.aF.y-P.aH.y); if(!L) return [];
+      return [
+        {k:'offA', label:'Cuadro A: cadera respecto del pie de apoyo', valor:(P.aH.x-P.aF.x)/L*100, unidad:'% pierna', dec:0, nota:'+ = a la derecha de la imagen, − = a la izquierda'},
+        {k:'offB', label:'Cuadro B: cadera respecto del pie de apoyo', valor:(P.bH.x-P.bF.x)/L*100, unidad:'% pierna', dec:0, nota:'+ = a la derecha de la imagen, − = a la izquierda'},
+        {k:'tras', label:'Traslado lateral de la cadera (A → B)', valor:(P.bH.x-P.aH.x)/L*100, unidad:'% pierna', dec:0, nota:'+ = hacia la derecha de la imagen'},
+        {k:'pie',  label:'Desplazamiento del pie de apoyo (A → B)', valor:(P.bF.x-P.aF.x)/L*100, unidad:'% pierna', dec:0, nota:'+ = hacia la derecha de la imagen'}
+      ];
+    }
+  },
+  recobro: {
+    nombre:'Recobro (vista lateral)', usaDir:true,
+    ayuda:'<b>Cómo registrar:</b> de costado, en el cuadro en que la <b>pierna libre pasa junto a la de apoyo</b>. Marca la pierna libre (la que recobra) y el tobillo de la pierna de apoyo.',
+    puntos:[
+      {k:'hip', label:'1 · Cadera',              color:TC_COL.b, corto:'C',  pista:'Toca la <b>cadera</b> de la pierna libre.'},
+      {k:'kn',  label:'2 · Rodilla libre',       color:TC_COL.c, corto:'R',  pista:'Toca la <b>rodilla de la pierna libre</b>.'},
+      {k:'an',  label:'3 · Tobillo libre',       color:TC_COL.d, corto:'TL', pista:'Toca el <b>tobillo de la pierna libre</b>.'},
+      {k:'anA', label:'4 · Tobillo de apoyo',    color:TC_COL.e, corto:'TA', pista:'Toca el <b>tobillo de la pierna de apoyo</b>.'},
+      TC_SUELO ],
+    lineas:[['hip','kn'],['kn','an']],
+    req:['hip','kn','an','anA'],
+    calc:function(P,o){
+      var M=[], largo=tcLen(tcV(P.hip,P.kn))+tcLen(tcV(P.kn,P.an));
+      M.push({k:'rodL', label:'Flexión de rodilla de la pierna libre', valor:tcAng3(P.hip,P.kn,P.an), unidad:'°', dec:0, nota:'menor = pierna más recogida'});
+      if(largo){
+        M.push({k:'alt',  label:'Altura del tobillo libre sobre el de apoyo', valor:(P.anA.y-P.an.y)/largo*100, unidad:'% pierna', dec:0, nota:'+ = el pie libre queda más alto que el de apoyo'});
+        M.push({k:'adel', label:'Pie libre respecto de la cadera', valor:(P.an.x-P.hip.x)*o.dir/largo*100, unidad:'% pierna', dec:0, nota:'+ = adelante de la cadera, − = atrás'});
+      }
+      M.push({k:'mus', label:'Inclinación del muslo libre', valor:tcDeg(Math.atan2((P.kn.x-P.hip.x)*o.dir,(P.kn.y-P.hip.y))), unidad:'°', dec:0, nota:'respecto de la vertical; + = rodilla adelante'});
+      return M;
+    }
+  }
+};
+
+function tcOpciones(){
+  var g = function(id){ var e=document.getElementById(id); return e ? e.value : ''; };
+  return { dir:(g('tc-dir')==='izq' ? -1 : 1), pierna:g('tc-pierna')||'D', vistaF:g('tc-vistaf')||'frente' };
+}
+
+function tcInit(){
+  if(!TV.tc){
+    tvMontar('tc','tc-player',{ puntos:[], lineas:[], aceptaFoto:true, modosEnVarias:true, alCambiar:tcCalcular });
+    var sel = document.getElementById('tc-analisis');
+    sel.innerHTML = Object.keys(TC_ANALISIS).map(function(k){ return '<option value="'+k+'">'+TC_ANALISIS[k].nombre+'</option>'; }).join('');
+    tcCambiaAnalisis();
+  }
+  tvPoblarDeportistas('tc-dep-sel');
+  var f = document.getElementById('tc-fecha'); if(f && !f.value) f.value = tvFechaHoyISO();
+  tcMostrarHistorial();
+  if(TV.tc.listo) tvAjustarLienzo('tc');
+}
+
+function tcCambiaAnalisis(){
+  var id = document.getElementById('tc-analisis').value, def = TC_ANALISIS[id];
+  TC.analisis = id;
+  document.getElementById('tc-ayuda').innerHTML = def.ayuda;
+  document.getElementById('tc-op-dir').style.display = def.usaDir ? 'block' : 'none';
+  document.getElementById('tc-op-pierna').style.display = def.usaPierna ? 'flex' : 'none';
+  tvSetPuntos('tc', def.puntos, def.lineas);
+  tcMostrarHistorial();
+}
+
+function tcNombreFaltantes(def, st){
+  return def.req.filter(function(k){ return !st.pts[k]; }).map(function(k){
+    var m = def.puntos.find(function(x){ return x.k===k; }); return m ? m.label.replace(/^[0-9]+ · /,'') : k;
+  });
+}
+
+// Puntos con la corrección del suelo (si se marcó) aplicada
+function tcPuntosCorregidos(def, st){
+  var P = {}, th = 0, s = st.pts.suelo;
+  if(s && s.length===2){
+    var a = s[0], b = s[1]; if(b.x<a.x){ var t=a; a=b; b=t; }
+    th = Math.atan2(b.y-a.y, b.x-a.x);
+  }
+  var c = Math.cos(th), sn = Math.sin(th);
+  def.req.forEach(function(k){
+    var q = st.pts[k]; if(!q) return;
+    P[k] = { x:q.x*c + q.y*sn, y:-q.x*sn + q.y*c };
+  });
+  return P;
+}
+
+function tcCalcular(){
+  var res = document.getElementById('tc-resultado'), btn = document.getElementById('tc-btn-guardar'), bimg = document.getElementById('tc-btn-img');
+  if(!res || !TV.tc) return;
+  var def = TC_ANALISIS[TC.analisis], st = TV.tc;
+  TC.res = null; btn.disabled = true; bimg.disabled = true;
+  if(!st.listo){ res.innerHTML = '<span style="color:var(--t3)">Carga una foto o un video para empezar.</span>'; return; }
+  var falta = tcNombreFaltantes(def, st);
+  if(falta.length){ res.innerHTML = '<span style="color:var(--t3)">Falta marcar: '+falta.join(', ')+'.</span>'; return; }
+  var o = tcOpciones(), P = tcPuntosCorregidos(def, st);
+  var M = def.calc(P, o).filter(function(m){ return m.valor!==null && !isNaN(m.valor); });
+  if(!M.length){ res.innerHTML = '<span style="color:var(--red)">No se pudo calcular. Revisa los puntos marcados.</span>'; return; }
+  var suelo = st.pts.suelo && st.pts.suelo.length===2;
+  res.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:.8rem">'
+    + M.map(function(m){
+        return '<tr style="border-top:1px solid var(--border)"><td style="padding:.45rem .2rem;vertical-align:top"><div>'+m.label+'</div><div style="font-size:.66rem;color:var(--t3)">'+m.nota+'</div></td>'
+          + '<td style="text-align:right;white-space:nowrap;padding:.45rem .2rem;vertical-align:top"><span style="font-size:1.05rem;font-weight:700;color:var(--blue)">'+m.valor.toFixed(m.dec)+'</span> <span style="font-size:.7rem;color:var(--t3)">'+m.unidad+'</span>'
+          + (m.txt ? '<div style="font-size:.7rem;color:var(--orange)">'+m.txt+'</div>' : '')+'</td></tr>';
+      }).join('') + '</table>'
+    + '<div style="font-size:.68rem;color:var(--t3);margin-top:.4rem">'+(suelo?'Corregido con la línea del suelo marcada.':'Se asume que el celular quedó recto (sin inclinación).')+'</div>';
+  TC.res = { metricas:M.map(function(m){ return { k:m.k, label:m.label, valor:Math.round(m.valor*10)/10, unidad:m.unidad, txt:m.txt||'' }; }), opciones:o };
+  btn.disabled = false; bimg.disabled = false;
+}
+
+async function tcGuardar(){
+  var depId = parseInt(document.getElementById('tc-dep-sel').value);
+  if(!depId){ toast('Selecciona un deportista','err'); return; }
+  if(!TC.res){ toast('Completa la medición primero','err'); return; }
+  var a = ATHLETES.find(function(x){ return x.id===depId; }); if(!a) return;
+  var def = TC_ANALISIS[TC.analisis], f = tvFechaDMY(document.getElementById('tc-fecha').value);
+  if(!athletesExtra[depId]) athletesExtra[depId] = {apodNm:'',apodTel:'',apodEmail:'',ingreso:'',historial:[]};
+  if(!athletesExtra[String(depId)]) athletesExtra[String(depId)] = athletesExtra[depId];
+  if(!Array.isArray(athletesExtra[depId].historial)) athletesExtra[depId].historial = [];
+  var resumen = TC.res.metricas.slice(0,3).map(function(m){ return m.label.split(' (')[0]+' '+m.valor+m.unidad; }).join(' · ');
+  athletesExtra[depId].historial.push({
+    _tid:'h_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),
+    fecha:f, tipo:'test', testTipo:'tecnica', analisis:TC.analisis, analisisNombre:def.nombre,
+    metricas:TC.res.metricas, opciones:TC.res.opciones,
+    nota:'🧍 '+def.nombre+': '+resumen
+  });
+  athletesExtra[String(depId)] = athletesExtra[depId];
+  var btn = document.getElementById('tc-btn-guardar'), txt = btn.textContent;
+  saveData(); btn.disabled = true; btn.textContent = 'Guardando...';
+  try{ await syncToSheets(); }catch(e){ console.warn('sync inmediato falló', e); }
+  btn.textContent = txt; btn.disabled = false;
+  tcMostrarHistorial();
+  toast('Medición guardada para '+a.nm+' ✓');
+}
+
+// Imagen con los puntos, líneas y medidas, para guardar o compartir
+function tcDescargarImagen(){
+  var st = TV.tc; if(!st || !st.listo || !TC.res){ return; }
+  var m = tvMedio('tc'), w = tvMedioAncho(m), h = tvMedioAlto(m);
+  var c = document.createElement('canvas'); c.width = w; c.height = h;
+  var x = c.getContext('2d'); x.drawImage(m,0,0,w,h);
+  var k = Math.max(1, w/720);
+  tvDibujar('tc', x, { ox:0, oy:0, s:1, k:k });
+  var lineas = [TC_ANALISIS[TC.analisis].nombre].concat(TC.res.metricas.map(function(q){ return q.label.split(' (')[0]+': '+q.valor+' '+q.unidad+(q.txt?' ('+q.txt+')':''); }));
+  var fs = 15*k, pad = 8*k;
+  x.font = 'bold '+fs+'px sans-serif';
+  var anchoMax = 0; lineas.forEach(function(t){ anchoMax = Math.max(anchoMax, x.measureText(t).width); });
+  x.fillStyle = 'rgba(0,0,0,.65)'; x.fillRect(0,0,anchoMax+pad*2,(lineas.length*(fs+4*k))+pad*2);
+  x.fillStyle = '#ffffff';
+  lineas.forEach(function(t,i){ x.font = (i===0?'bold ':'')+fs+'px sans-serif'; x.fillText(t, pad, pad+fs+i*(fs+4*k)); });
+  c.toBlob(function(b){
+    var a = document.createElement('a'); a.href = URL.createObjectURL(b);
+    a.download = 'tecnica_'+TC.analisis+'_'+tvFechaHoyISO()+'.png';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+  }, 'image/png');
+}
+
+function tcMostrarHistorial(){
+  var el = document.getElementById('tc-historial'), wrap = document.getElementById('tc-historial-wrap');
+  var depId = parseInt((document.getElementById('tc-dep-sel')||{}).value);
+  if(!el) return;
+  if(!depId){ wrap.style.display = 'none'; return; }
+  var regs = tvRegistrosDe(depId,'tecnica').slice().sort(function(x,y){ return tvParseFecha(y.fecha)-tvParseFecha(x.fecha); });
+  wrap.style.display = 'block';
+  if(!regs.length){ el.innerHTML = '<div class="empty" style="padding:.6rem">Sin mediciones de técnica</div>'; return; }
+  el.innerHTML = regs.map(function(r){
+    var det = (r.metricas||[]).map(function(m){ return m.label.split(' (')[0]+': <b>'+m.valor+m.unidad+'</b>'; }).join(' · ');
+    return '<div style="border-top:1px solid var(--border);padding:.5rem 0;display:flex;gap:.6rem;align-items:flex-start">'
+      + '<div style="flex:1"><div style="font-size:.78rem;font-weight:700">'+r.fecha+' · '+(r.analisisNombre||'Técnica')+'</div>'
+      + '<div style="font-size:.7rem;color:var(--t3);line-height:1.5;margin-top:.15rem">'+det+'</div></div>'
+      + '<button class="btn btn-sm btn-danger" onclick="tcBorrar('+depId+',\''+r._tid+'\')">✕</button></div>';
+  }).join('');
+}
+
+async function tcBorrar(depId, tid){
+  if(!confirm('¿Borrar esta medición?')) return;
+  var ex = athletesExtra[depId] || athletesExtra[String(depId)];
+  if(!ex) return;
+  ex.historial = (ex.historial||[]).filter(function(h){ return h._tid!==tid; });
+  athletesExtra[depId] = ex; athletesExtra[String(depId)] = ex;
+  saveData();
+  try{ await syncToSheets(); }catch(e){ console.warn('sync falló', e); }
+  tcMostrarHistorial();
+  toast('Medición borrada');
 }
 
 </script>
