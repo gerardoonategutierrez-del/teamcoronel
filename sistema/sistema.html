@@ -310,6 +310,11 @@ body {
   transition: color .15s, border-color .15s;
 }
 .tab.on { color: var(--blue); border-bottom-color: var(--blue); }
+.tv-src { display:flex; gap:.4rem; margin-bottom:.6rem; }
+.tv-src-b { flex:1; padding:.55rem .3rem; font-size:.8rem; border:1px solid var(--border); background:transparent; color:var(--t2); border-radius:10px; cursor:pointer; }
+.tv-src-b.on { background:var(--accent, #3b82f6); color:#fff; border-color:transparent; }
+.tv-ia { font-size:.78rem; line-height:1.45; padding:.55rem .7rem; border-radius:10px; border:1px solid var(--border); margin-bottom:.6rem; color:var(--t2); }
+.tv-ia.ok { border-color:#22c55e; } .tv-ia.warn { border-color:#eab308; }
 .tv-wrap { position:relative; margin-top:.3rem; line-height:0; }
 .tv-video { width:100%; max-height:48vh; background:#000; border-radius:10px; display:block; }
 .tv-canvas { position:absolute; left:0; top:0; touch-action:none; cursor:crosshair; }
@@ -931,6 +936,8 @@ body {
       <div id="sh-player"></div>
       <div class="fg" style="margin-top:.8rem"><label class="fl">Largo real de la referencia (cm)</label>
         <input type="number" class="fi" id="sh-reflen" value="100" min="10" max="1000" step="1" oninput="shCalcular()"></div>
+      <div class="tv-nota" id="sh-ref-estado"></div>
+      <button class="btn btn-sm" onclick="shNuevaRef()" style="margin-bottom:.6rem">📌 Nueva referencia</button>
       <div class="stat-label" style="margin:.6rem 0 .4rem">Resultado</div>
       <div id="sh-resultado" class="tv-res"><span style="color:var(--t3)">Carga un video para empezar.</span></div>
       <button class="btn btn-primary btn-full" id="sh-btn-guardar" onclick="shGuardar()" disabled style="margin-top:.8rem">↔ Guardar salto</button>
@@ -1574,6 +1581,7 @@ var CM_AREAS=[
 var _testTabActual = 'tiempos';
 function switchTestTab(tab, btn) {
   _testTabActual = tab;
+  if(typeof tvCamPararTodas==='function') tvCamPararTodas();
   ['tiempos','saltov','saltoh','salida','tecnica'].forEach(function(t){
     var el = document.getElementById('test-tab-'+t);
     if(el) el.style.display = (t===tab) ? 'block' : 'none';
@@ -1604,6 +1612,7 @@ function show(id, btn) {
   if(btn && btn!==nb && btn!==mb) btn.classList.add('on');
   if(id==='deportistas') { buildNomina(); segPopulate(); }
   if(id==='control')     cmInit();
+  if(id!=='test' && typeof tvCamPararTodas==='function') tvCamPararTodas();
   if(id==='test')        testInit();
   if(id==='planes')      planHoyInit();
   if(id==='seguimiento') segPopulate();
@@ -5831,9 +5840,29 @@ function tvMontar(p, contenedorId, opts){
   opts.marcas = opts.marcas || [];
   TV[p] = { frameDur:1/30, frame:0, total:0, marcas:{}, pts:{}, modo:null, listo:false, url:null, opts:opts };
   var h = '';
-  h += '<div class="fg"><label class="fl">1 · Video del celular</label>'
+  var inputArch = '<div class="fg"><label class="fl">Video del celular (por ejemplo en cámara lenta)</label>'
      + '<input type="file" class="fi" id="'+p+'-file" accept="'+(opts.aceptaFoto?'video/*,image/*':'video/*')+'" onchange="tvCargar(\''+p+'\',this)"></div>';
+  if(opts.camara){
+    h += '<div class="tv-src"><button class="tv-src-b on" id="'+p+'-src-cam" onclick="tvFuente(\''+p+'\',\'cam\')">📷 Cámara de la app</button>'
+       + '<button class="tv-src-b" id="'+p+'-src-arch" onclick="tvFuente(\''+p+'\',\'arch\')">📁 Cargar video</button></div>';
+    h += '<div id="'+p+'-cam-panel">'
+       + '<div class="tv-wrap"><video id="'+p+'-live" class="tv-video" playsinline muted autoplay></video><canvas id="'+p+'-live-ov" class="tv-canvas" style="'+(opts.tocarLive?'':'pointer-events:none')+'"></canvas></div>'
+       + '<select class="fi" id="'+p+'-camsel" style="display:none;margin-top:.4rem" onchange="tvCamCambiar(\''+p+'\')"></select>'
+       + '<div class="fg" style="margin-top:.5rem"><label class="fl">Duración del clip</label><select class="fi" id="'+p+'-dur"><option value="4">4 segundos</option><option value="6" selected>6 segundos</option><option value="8">8 segundos</option></select></div>'
+       + '<div class="tv-ctrl"><button class="btn btn-primary" id="'+p+'-btn-grab" onclick="tvCamGrabar(\''+p+'\')">● Grabar clip</button>'
+       + (opts.foto ? '<button class="btn" onclick="tvCamFoto(\''+p+'\')">📸 Foto</button>' : '') + '</div>'
+       + '<div class="tv-nota" id="'+p+'-cam-estado">Iniciando cámara…</div></div>';
+    h += '<div id="'+p+'-arch-panel" style="display:none">'+inputArch+'</div>';
+  } else {
+    h += inputArch;
+  }
   h += '<div id="'+p+'-zona" style="display:none">';
+  if(opts.camara){
+    h += '<div id="'+p+'-nueva" style="margin-bottom:.5rem;display:flex;gap:.4rem;flex-wrap:wrap">'
+       + '<button class="btn btn-sm" onclick="tvNuevaGrabacion(\''+p+'\')">↩ Nueva grabación</button>'
+       + (opts.ia ? '<button class="btn btn-sm" onclick="TV[\''+p+'\'].opts.ia(\''+p+'\')">🤖 Medir de nuevo con IA</button>' : '') + '</div>';
+    h += '<div id="'+p+'-ia" class="tv-ia" style="display:none"></div>';
+  }
   h += '<div class="tv-wrap"><video id="'+p+'-video" class="tv-video" playsinline muted preload="auto"></video>'
      + '<img id="'+p+'-img" class="tv-video" style="display:none" alt="">'
      + (opts.puntos ? '<canvas id="'+p+'-canvas" class="tv-canvas"></canvas>' : '') + '</div>';
@@ -5895,16 +5924,25 @@ function tvSetPuntos(p, puntos, lineas){
 
 function tvCargar(p, input){
   var f = input.files && input.files[0];
-  if(!f) return;
+  if(f) tvCargarBlob(p, f, {});
+}
+function tvFpsEstandar(x){
+  var e = [24,25,30,48,50,60,90,100,120,240], m = e[0], d = 1e9;
+  e.forEach(function(q){ if(Math.abs(q-x)<d){ d = Math.abs(q-x); m = q; } });
+  return d/m < 0.08 ? m : Math.round(x);
+}
+function tvCargarBlob(p, f, o){
+  o = o || {};
   var st = TV[p], v = tvVideo(p), im = document.getElementById(p+'-img');
   if(st.url) URL.revokeObjectURL(st.url);
   st.url = URL.createObjectURL(f);
-  st.marcas = {}; st.pts = {}; st.ptFrame = {}; st.listo = false; st.frame = 0;
+  st.marcas = {}; st.pts = {}; st.ptFrame = {}; st.listo = false; st.frame = 0; st.iaMuestras = {};
   tvPintarMarcas(p);
   if(st.opts.puntos && st.opts.puntos.length){ tvModo(p, st.opts.puntos[0].k); }
   tvPintarPuntos(p);
-  if(f.type && f.type.indexOf('image/')===0){
-    // FOTO: no hay cuadros ni fps
+  if(document.getElementById(p+'-ia')) iaMensaje(p, '');
+  var esImg = o.img || (f.type && f.type.indexOf('image/')===0);
+  if(esImg){
     st.esImg = true;
     v.style.display = 'none'; im.style.display = 'block';
     document.getElementById(p+'-ctrlvideo').style.display = 'none';
@@ -5912,6 +5950,7 @@ function tvCargar(p, input){
       document.getElementById(p+'-zona').style.display = 'block';
       st.total = 1; st.listo = true;
       tvAjustarLienzo(p);
+      if(st.opts.alMedioListo) st.opts.alMedioListo(p);
       if(st.opts.alCambiar) st.opts.alCambiar(p);
     };
     im.onerror = function(){ toast('No se pudo abrir esa foto. Prueba con JPG o PNG.','err'); };
@@ -5921,10 +5960,26 @@ function tvCargar(p, input){
   st.esImg = false;
   im.style.display = 'none'; v.style.display = 'block';
   document.getElementById(p+'-ctrlvideo').style.display = 'block';
-  v.onloadedmetadata = function(){
+  function iniciar(){
     document.getElementById(p+'-zona').style.display = 'block';
     tvAjustarLienzo(p);
-    tvDetectarFps(p);
+    if(st.opts.alMedioListo) st.opts.alMedioListo(p);
+    st.pendienteIA = true;
+    if(o.fps){
+      var fe = tvFpsEstandar(o.fps);
+      document.getElementById(p+'-fps-arch').value = fe;
+      var sel = document.getElementById(p+'-fps-cam'); sel.value = String([24,30,60,120,240].indexOf(fe)>=0 ? fe : 30);
+      tvFpsCambio(p); tvIrA(p, 0);
+    } else {
+      tvDetectarFps(p);
+    }
+  }
+  v.onloadedmetadata = function(){
+    if(!isFinite(v.duration)){
+      // los clips grabados por el navegador no traen la duración: se obtiene saltando al final
+      v.ontimeupdate = function(){ v.ontimeupdate = null; v.currentTime = 0; setTimeout(iniciar, 80); };
+      v.currentTime = 1e7;
+    } else iniciar();
   };
   v.onerror = function(){ toast('No se pudo abrir ese video. Prueba con otro archivo (MP4 o MOV).','err'); };
   v.src = st.url;
@@ -5985,6 +6040,10 @@ function tvFpsCambio(p){
   st.listo = true;
   tvIrA(p, Math.min(st.frame, st.total-1));
   if(st.opts.alCambiar) st.opts.alCambiar(p);
+  if(st.pendienteIA){
+    st.pendienteIA = false;
+    if(st.opts.ia) setTimeout(function(){ st.opts.ia(p); }, 120);
+  }
 }
 
 function tvIrA(p, n){
@@ -6136,10 +6195,12 @@ var svReg = { altura:null, vuelo:null };
 function svInit(){
   if(!TV.sv){
     tvMontar('sv','sv-player',{
+      camara:true, ia:svIA,
       marcas:[{k:'d',label:'🟢 Marcar DESPEGUE',color:'#22c55e'},{k:'a',label:'🔴 Marcar ATERRIZAJE',color:'#ef4444'}],
       alCambiar: svCalcular
     });
-  }
+    tvFuente('sv','cam');
+  } else if(TV.sv.fuente==='cam' && !TV.sv.stream && !TV.sv.listo){ tvCamIniciar('sv'); }
   tvPoblarDeportistas('sv-dep-sel');
   var f = document.getElementById('sv-fecha'); if(f && !f.value) f.value = tvFechaHoyISO();
   svMostrarHistorial();
@@ -6226,6 +6287,7 @@ var shReg = { dist:null };
 function shInit(){
   if(!TV.sh){
     tvMontar('sh','sh-player',{
+      camara:true, ia:shIA, dibujarLive:shDibujarLive, tocarLive:true, alMedioListo:shRefDeSesion,
       sinFps:true,
       puntos:[
         {k:'ref', label:'📏 1 · Referencia', color:'#eab308', dos:true, corto:'R',
@@ -6237,7 +6299,9 @@ function shInit(){
       ],
       alCambiar: shCalcular
     });
-  }
+    shLiveInit();
+    tvFuente('sh','cam');
+  } else if(TV.sh.fuente==='cam' && !TV.sh.stream && !TV.sh.listo){ tvCamIniciar('sh'); }
   tvPoblarDeportistas('sh-dep-sel');
   var f = document.getElementById('sh-fecha'); if(f && !f.value) f.value = tvFechaHoyISO();
   shMostrarHistorial();
@@ -6248,6 +6312,7 @@ function shCalcular(){
   var res = document.getElementById('sh-resultado'), btn = document.getElementById('sh-btn-guardar'), st = TV.sh;
   shReg = { dist:null }; btn.disabled = true;
   var ref = st.pts.ref, d = st.pts.des, c = st.pts.cai;
+  if(ref && ref.length===2) shGuardarRefSesion(ref);
   if(!ref || ref.length<2){ res.innerHTML = '<span style="color:var(--t3)">Paso 1: marca los 2 extremos de la referencia.</span>'; return; }
   var len = parseFloat(document.getElementById('sh-reflen').value);
   if(!(len>0)){ res.innerHTML = '<span style="color:var(--red)">Escribe el largo real de la referencia.</span>'; return; }
@@ -6825,6 +6890,345 @@ async function tcBorrar(depId, tid){
   try{ await syncToSheets(); }catch(e){ console.warn('sync falló', e); }
   tcMostrarHistorial();
   toast('Medición borrada');
+}
+
+
+// ═══════════════════════════════════════════════════════════
+// CÁMARA DIRECTA DE LA APP + IA DE POSTURA (saltos)
+// La IA corre en el celular (MediaPipe Pose). Ningún video se sube a internet:
+// solo se descarga el modelo la primera vez.
+// ═══════════════════════════════════════════════════════════
+var IA_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/';
+var IA = { pose:null, listo:false, cargando:null, alResultado:null };
+
+function iaCargarPose(){
+  if(IA.listo) return Promise.resolve(IA.pose);
+  if(IA.cargando) return IA.cargando;
+  IA.cargando = new Promise(function(res, rej){
+    var sc = document.createElement('script');
+    sc.src = IA_BASE+'pose.js'; sc.crossOrigin = 'anonymous';
+    sc.onload = function(){
+      try{
+        var pose = new Pose({ locateFile:function(f){ return IA_BASE+f; } });
+        pose.setOptions({ modelComplexity:1, smoothLandmarks:false, enableSegmentation:false, minDetectionConfidence:0.4, minTrackingConfidence:0.4 });
+        pose.onResults(function(r){ if(IA.alResultado) IA.alResultado(r); });
+        pose.initialize().then(function(){ IA.pose = pose; IA.listo = true; res(pose); }, function(e){ IA.cargando = null; rej(e); });
+      }catch(e){ IA.cargando = null; rej(e); }
+    };
+    sc.onerror = function(){ IA.cargando = null; rej(new Error('No se pudo descargar la IA. Revisa la conexión a internet.')); };
+    document.head.appendChild(sc);
+  });
+  return IA.cargando;
+}
+function iaDetectar(img){
+  return new Promise(function(res, rej){
+    var listo = false, t = setTimeout(function(){ if(!listo){ listo = true; res(null); } }, 15000);
+    IA.alResultado = function(r){ if(listo) return; listo = true; clearTimeout(t); res(r); };
+    IA.pose.send({ image:img }).catch(function(e){ if(!listo){ listo = true; clearTimeout(t); rej(e); } });
+  });
+}
+
+// Lee el cuadro n del video, detecta el cuerpo y guarda solo lo necesario
+function iaMuestra(p, n){
+  var st = TV[p], v = tvVideo(p);
+  st.iaMuestras = st.iaMuestras || {};
+  if(st.iaMuestras[n] !== undefined) return Promise.resolve(st.iaMuestras[n]);
+  return new Promise(function(res){
+    var hecho = false;
+    function seguir(){
+      if(hecho) return; hecho = true; v.removeEventListener('seeked', seguir);
+      iaDetectar(v).then(function(r){
+        var W = v.videoWidth, H = v.videoHeight, L = r && r.poseLandmarks, m = null;
+        if(L){
+          function pt(i){ var q = L[i]; return (q && q.visibility>=0.3) ? { x:q.x*W, y:q.y*H } : null; }
+          var pies = [27,28,29,30,31,32].map(pt).filter(Boolean);
+          var hom = [11,12].map(pt).filter(Boolean), tob = [27,28].map(pt).filter(Boolean), cad = [23,24].map(pt).filter(Boolean);
+          m = { n:n,
+            yBajo: pies.length ? Math.max.apply(null, pies.map(function(q){ return q.y; })) : null,
+            alto:  (hom.length && tob.length) ? Math.abs(tob.reduce(function(a,q){return a+q.y;},0)/tob.length - hom.reduce(function(a,q){return a+q.y;},0)/hom.length) : null,
+            cadX:  cad.length ? cad.reduce(function(a,q){return a+q.x;},0)/cad.length : null,
+            punta: [pt(31), pt(32)], talon: [pt(29), pt(30)] };
+        }
+        st.iaMuestras[n] = m; res(m);
+      }, function(){ st.iaMuestras[n] = null; res(null); });
+    }
+    v.addEventListener('seeked', seguir);
+    v.currentTime = (n+0.5)*st.frameDur;
+    setTimeout(seguir, 1500);   // por si el navegador no avisa
+  });
+}
+
+function iaMediana(a){ a = a.slice().sort(function(x,y){return x-y;}); return a.length ? a[Math.floor(a.length/2)] : null; }
+function iaPercentil(a, q){ a = a.slice().sort(function(x,y){return x-y;}); return a.length ? a[Math.min(a.length-1, Math.floor(q*a.length))] : null; }
+
+// Busca el vuelo más largo: pies "en el aire" = el punto más bajo del pie sube respecto del suelo
+function iaDetectarSalto(muestras, fps){
+  var M = muestras.filter(Boolean).sort(function(a,b){ return a.n-b.n; });
+  var val = M.filter(function(m){ return m.yBajo!==null; });
+  if(val.length<5) return null;
+  var suelo = iaPercentil(val.map(function(m){ return m.yBajo; }), 0.85);
+  var alto = iaMediana(val.map(function(m){ return m.alto; }).filter(function(x){ return x!==null; }));
+  if(!alto) return null;
+  var umbral = 0.012*alto, flags = [], ult = false;
+  M.forEach(function(m){
+    var f = (m.yBajo===null) ? ult : (m.yBajo < suelo-umbral);
+    flags.push(f); ult = f;
+  });
+  var mejor = null, i = 0;
+  while(i<M.length){
+    if(!flags[i]){ i++; continue; }
+    var j = i; while(j+1<M.length && flags[j+1]) j++;
+    var largo = M[j].n - M[i].n + 1;
+    if(!mejor || largo>mejor.largo) mejor = { i:i, j:j, largo:largo };
+    i = j+1;
+  }
+  if(!mejor || mejor.largo < Math.max(3, 0.15*fps)) return null;
+  var despega = M[mejor.i].n;
+  var aterriza = (mejor.j+1<M.length) ? M[mejor.j+1].n : M[mejor.j].n+1;
+  return { despegue:despega, aterrizaje:aterriza,
+           antes: mejor.i>0 ? M[mejor.i-1].n : despega, despues: (mejor.j+1<M.length) ? M[mejor.j+1].n : aterriza,
+           muestras:M, suelo:suelo, alto:alto };
+}
+
+function iaMensaje(p, html, tipo){
+  var el = document.getElementById(p+'-ia'); if(!el) return;
+  el.style.display = html ? 'block' : 'none';
+  el.className = 'tv-ia'+(tipo?' '+tipo:'');
+  el.innerHTML = html||'';
+}
+
+// Recorre el video (grueso y luego fino cerca de los saltos) y devuelve el vuelo detectado
+async function iaAnalizarSalto(p){
+  var st = TV[p]; st.iaMuestras = {};
+  var total = st.total, k = Math.max(1, Math.ceil(total/150)), hechas = 0, nTotal = Math.ceil(total/k);
+  iaMensaje(p, '🤖 Cargando la IA… (la primera vez descarga el modelo, puede tardar)');
+  await iaCargarPose();
+  var lista = [];
+  for(var n=0; n<total; n+=k){
+    lista.push(await iaMuestra(p, n)); hechas++;
+    if(hechas%5===0) iaMensaje(p, '🤖 Analizando el video… '+Math.round(hechas/nTotal*100)+'%');
+  }
+  var res = iaDetectarSalto(lista, tvFpsCam(p));
+  if(res && k>1){
+    iaMensaje(p, '🤖 Afinando despegue y aterrizaje…');
+    for(var a=res.antes; a<=res.despegue; a++) await iaMuestra(p, a);
+    for(var b=res.aterrizaje-k; b<=res.despues; b++) if(b>=0 && b<total) await iaMuestra(p, b);
+    var todas = Object.keys(st.iaMuestras).map(function(x){ return st.iaMuestras[x]; });
+    res = iaDetectarSalto(todas, tvFpsCam(p));
+  }
+  return res;
+}
+
+// ───────── Cámara en vivo ─────────
+function tvFuente(p, src){
+  var st = TV[p]; st.fuente = src;
+  document.getElementById(p+'-src-cam').classList.toggle('on', src==='cam');
+  document.getElementById(p+'-src-arch').classList.toggle('on', src==='arch');
+  document.getElementById(p+'-cam-panel').style.display = (src==='cam') ? 'block' : 'none';
+  document.getElementById(p+'-arch-panel').style.display = (src==='arch') ? 'block' : 'none';
+  if(src==='cam'){ document.getElementById(p+'-zona').style.display = 'none'; tvCamIniciar(p); }
+  else { tvCamParar(p); if(st.listo) document.getElementById(p+'-zona').style.display = 'block'; }
+}
+
+function tvCamEstado(p, t, err){
+  var e = document.getElementById(p+'-cam-estado'); if(!e) return;
+  e.textContent = t||''; e.style.color = err ? 'var(--red)' : 'var(--t3)';
+}
+
+async function tvCamIniciar(p, deviceId){
+  var st = TV[p]; if(!st) return;
+  tvCamParar(p);
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    tvCamEstado(p, 'Este navegador no permite usar la cámara aquí. Usa “Cargar video”.', true); return;
+  }
+  try{
+    var c = { audio:false, video:{ width:{ideal:1280}, height:{ideal:720}, frameRate:{ideal:60} } };
+    if(deviceId) c.video.deviceId = { exact:deviceId }; else c.video.facingMode = { ideal:'environment' };
+    var stream = await navigator.mediaDevices.getUserMedia(c);
+    st.stream = stream;
+    var live = document.getElementById(p+'-live');
+    live.srcObject = stream; await live.play().catch(function(){});
+    var s = stream.getVideoTracks()[0].getSettings();
+    st.camFps = s.frameRate || 30;
+    tvCamEstado(p, 'Cámara lista · '+(s.width||'?')+'×'+(s.height||'?')+' a '+Math.round(st.camFps)+' fps'+(st.camFps<45?' (para más precisión usa “Cargar video” en cámara lenta)':''));
+    try{
+      var devs = (await navigator.mediaDevices.enumerateDevices()).filter(function(d){ return d.kind==='videoinput'; });
+      var sel = document.getElementById(p+'-camsel');
+      sel.innerHTML = devs.map(function(d,i){ return '<option value="'+d.deviceId+'">'+(d.label||('Cámara '+(i+1)))+'</option>'; }).join('');
+      if(s.deviceId) sel.value = s.deviceId;
+      sel.style.display = devs.length>1 ? 'block' : 'none';
+    }catch(e){}
+    tvLiveOverlay(p);
+  }catch(e){
+    var msg = (e && e.name==='NotAllowedError') ? 'Permiso de cámara denegado. Toca el candado de la barra de direcciones y permite la cámara.'
+            : (e && e.name==='NotFoundError') ? 'No se encontró ninguna cámara.' : 'No se pudo abrir la cámara ('+(e&&e.name||'error')+').';
+    tvCamEstado(p, msg+' También puedes usar “Cargar video”.', true);
+  }
+}
+function tvCamParar(p){
+  var st = TV[p]; if(!st) return;
+  if(st.grabador && st.grabador.state==='recording'){ try{ st.grabador.stop(); }catch(e){} }
+  if(st.stream){ st.stream.getTracks().forEach(function(t){ t.stop(); }); st.stream = null; }
+  var live = document.getElementById(p+'-live'); if(live) live.srcObject = null;
+}
+function tvCamPararTodas(){ Object.keys(TV).forEach(function(p){ if(TV[p].opts.camara) tvCamParar(p); }); }
+function tvCamCambiar(p){ tvCamIniciar(p, document.getElementById(p+'-camsel').value); }
+
+function tvCamGrabar(p){
+  var st = TV[p];
+  if(!st.stream){ toast('La cámara no está lista','err'); return; }
+  if(st.grabador && st.grabador.state==='recording'){ st.grabador.stop(); return; }
+  var seg = parseInt(document.getElementById(p+'-dur').value) || 6, cuenta = 3, btn = document.getElementById(p+'-btn-grab');
+  var tipos = ['video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'];
+  var tipo = ''; for(var i=0;i<tipos.length;i++){ if(window.MediaRecorder && MediaRecorder.isTypeSupported(tipos[i])){ tipo = tipos[i]; break; } }
+  if(!window.MediaRecorder){ toast('Este navegador no puede grabar. Usa “Cargar video”.','err'); return; }
+  btn.disabled = true;
+  var t = setInterval(function(){
+    if(cuenta>0){ tvCamEstado(p, 'Grabando en '+cuenta+'…'); cuenta--; return; }
+    clearInterval(t);
+    var trozos = [];
+    var rec = new MediaRecorder(st.stream, tipo ? { mimeType:tipo, videoBitsPerSecond:6000000 } : {});
+    st.grabador = rec;
+    rec.ondataavailable = function(e){ if(e.data && e.data.size) trozos.push(e.data); };
+    rec.onstop = function(){
+      clearInterval(st.tGrab); btn.disabled = false; btn.textContent = '● Grabar clip';
+      var blob = new Blob(trozos, { type: rec.mimeType || tipo || 'video/webm' });
+      if(!blob.size){ tvCamEstado(p,'No se grabó nada. Intenta de nuevo.', true); return; }
+      tvCamEstado(p, 'Clip listo. Analizando…');
+      tvCamParar(p);
+      tvCargarBlob(p, blob, { fps: st.camFps });
+    };
+    rec.start(200);
+    var rest = seg; btn.disabled = false; btn.textContent = '⏹ Detener ('+rest+' s)';
+    tvCamEstado(p, '● Grabando…');
+    st.tGrab = setInterval(function(){ rest--; btn.textContent = '⏹ Detener ('+Math.max(rest,0)+' s)'; if(rest<=0){ clearInterval(st.tGrab); if(rec.state==='recording') rec.stop(); } }, 1000);
+  }, 1000);
+}
+
+function tvCamFoto(p){
+  var st = TV[p], live = document.getElementById(p+'-live');
+  if(!st.stream || !live.videoWidth){ toast('La cámara no está lista','err'); return; }
+  var c = document.createElement('canvas'); c.width = live.videoWidth; c.height = live.videoHeight;
+  c.getContext('2d').drawImage(live,0,0);
+  c.toBlob(function(b){ tvCamParar(p); tvCargarBlob(p, b, { img:true }); }, 'image/png');
+}
+
+function tvNuevaGrabacion(p){
+  var st = TV[p];
+  document.getElementById(p+'-zona').style.display = 'none';
+  st.listo = false; st.marcas = {}; st.pts = {}; st.iaMuestras = {};
+  tvPintarMarcas(p); tvPintarPuntos(p); iaMensaje(p,'');
+  if(st.opts.alNueva) st.opts.alNueva(p);
+  tvFuente(p, 'cam');
+}
+
+// Dibuja encima de la cámara en vivo (por ejemplo la referencia de la sesión)
+function tvLiveOverlay(p){
+  var live = document.getElementById(p+'-live'), c = document.getElementById(p+'-live-ov'); if(!live || !c) return;
+  c.width = live.clientWidth; c.height = live.clientHeight; c.style.width = c.width+'px'; c.style.height = c.height+'px';
+  var x = c.getContext('2d'); x.clearRect(0,0,c.width,c.height);
+  var st = TV[p]; if(st.opts.dibujarLive && live.videoWidth){
+    var vw = live.videoWidth, vh = live.videoHeight, s = Math.min(c.width/vw, c.height/vh);
+    st.opts.dibujarLive(x, { s:s, ox:(c.width-vw*s)/2, oy:(c.height-vh*s)/2, vw:vw, vh:vh });
+  }
+}
+
+// ───────── Salto horizontal: referencia de sesión + IA ─────────
+// La referencia se marca UNA vez al empezar el test y se reutiliza con cada deportista
+// mientras el celular no se mueva (se guarda como fracción de la imagen).
+var SHREF = null;   // { f:[{x,y},{x,y}], asp:ancho/alto }
+
+function shGuardarRefSesion(ref){
+  var v = tvVideo('sh'), W = v.videoWidth, H = v.videoHeight;
+  if(!W || !H || TV.sh.esImg) return;
+  SHREF = { f:[{x:ref[0].x/W,y:ref[0].y/H},{x:ref[1].x/W,y:ref[1].y/H}], asp:W/H };
+  shRefEstado();
+}
+function shRefEstado(){
+  var e = document.getElementById('sh-ref-estado'); if(!e) return;
+  e.innerHTML = SHREF ? '📌 Referencia de la sesión guardada: se usará con todos los deportistas <b>mientras no muevas el celular</b>.' : 'Aún no hay referencia de la sesión.';
+}
+function shNuevaRef(){
+  SHREF = null; shRefEstado();
+  var st = TV.sh; if(st){ delete st.pts.ref; tvPintarPuntos('sh'); tvDibujar('sh'); if(st.listo) tvModo('sh','ref'); shCalcular(); }
+  tvLiveOverlay('sh');
+}
+function shRefDeSesion(p){
+  var st = TV.sh, v = tvVideo('sh'); if(!SHREF || !v.videoWidth) return;
+  if(Math.abs(v.videoWidth/v.videoHeight - SHREF.asp) > 0.03){ SHREF = null; shRefEstado(); toast('La referencia guardada era de otro formato de video: marca una nueva','err'); return; }
+  st.pts.ref = SHREF.f.map(function(q){ return { x:q.x*v.videoWidth, y:q.y*v.videoHeight }; });
+  tvPintarPuntos('sh'); tvModo('sh','des'); tvDibujar('sh');
+}
+function shLiveInit(){
+  var c = document.getElementById('sh-live-ov'); if(!c || c._ok) return; c._ok = true;
+  c.addEventListener('pointerdown', function(ev){
+    var live = document.getElementById('sh-live'); if(!live.videoWidth) return;
+    ev.preventDefault();
+    var r = c.getBoundingClientRect(), vw = live.videoWidth, vh = live.videoHeight, s = Math.min(c.width/vw, c.height/vh);
+    var x = (ev.clientX-r.left-(c.width-vw*s)/2)/s/vw, y = (ev.clientY-r.top-(c.height-vh*s)/2)/s/vh;
+    if(x<0||y<0||x>1||y>1) return;
+    var f = (SHREF && SHREF.f.length<2 && SHREF.tmp) ? SHREF.f : [];
+    if(f.length>=2) f = [];
+    f.push({x:x,y:y});
+    SHREF = { f:f, asp:vw/vh, tmp:true };
+    if(f.length===2){ SHREF.tmp = false; shRefEstado(); }
+    else { var e = document.getElementById('sh-ref-estado'); if(e) e.textContent = 'Toca el 2.º extremo de la referencia.'; }
+    tvLiveOverlay('sh');
+  });
+  shRefEstado();
+}
+function shDibujarLive(x, g){
+  if(!SHREF) return;
+  var pts = SHREF.f.map(function(q){ return { x:g.ox+q.x*g.vw*g.s, y:g.oy+q.y*g.vh*g.s }; });
+  x.strokeStyle = '#eab308'; x.fillStyle = '#eab308'; x.lineWidth = 3;
+  if(pts.length===2){ x.beginPath(); x.moveTo(pts[0].x,pts[0].y); x.lineTo(pts[1].x,pts[1].y); x.stroke(); }
+  pts.forEach(function(q){ x.beginPath(); x.arc(q.x,q.y,7,0,6.283); x.fill(); });
+}
+
+// IA: despegue (punta del pie que se va) y caída (talón más atrás cuando queda quieto)
+async function shIA(p){
+  p = p||'sh';
+  var st = TV[p]; if(!st || !st.listo) return;
+  try{
+    var r = await iaAnalizarSalto(p);
+    if(!r){ iaMensaje(p, '⚠️ La IA no detectó un salto claro. Marca los puntos a mano (o graba de nuevo con el cuerpo completo a la vista, de costado).', 'warn'); return; }
+    var fps = tvFpsCam(p);
+    var nDes = Math.max(0, r.despegue-1);
+    var nCai = Math.min(st.total-1, r.aterrizaje + Math.max(2, Math.round(0.5*fps)));
+    var mD = await iaMuestra(p, nDes), mC = await iaMuestra(p, nCai);
+    if(!mD || !mC || mD.cadX==null || mC.cadX==null){ iaMensaje(p, '⚠️ La IA vio el salto pero no pudo ubicar los pies. Marca los puntos a mano.', 'warn'); return; }
+    var dir = (mC.cadX >= mD.cadX) ? 1 : -1;
+    function elegir(a, masAdelante){
+      var v = a.filter(Boolean); if(!v.length) return null;
+      return v.reduce(function(b,q){ return ((q.x*dir) > (b.x*dir)) === masAdelante ? q : b; });
+    }
+    var punta = elegir(mD.punta, true), talon = elegir(mC.talon, false);
+    if(!punta || !talon){ iaMensaje(p, '⚠️ La IA no vio bien los pies. Marca los puntos a mano.', 'warn'); return; }
+    st.pts.des = { x:punta.x, y:punta.y }; st.pts.cai = { x:talon.x, y:talon.y };
+    st.ptFrame = st.ptFrame || {}; st.ptFrame.des = nDes; st.ptFrame.cai = nCai;
+    tvPintarPuntos(p); tvIrA(p, nCai); tvDibujar(p);
+    if(st.opts.alCambiar) st.opts.alCambiar(p);
+    var sinRef = !(st.pts.ref && st.pts.ref.length===2);
+    iaMensaje(p, '🤖 La IA marcó el <b>despegue</b> (punta del pie, cuadro '+nDes+') y la <b>caída</b> (talón, cuadro '+nCai+'). <b>Revísalos</b>: toca la imagen para mover un punto.'+(sinRef?' Falta marcar la referencia (paso 1).':''), 'ok');
+  }catch(e){
+    iaMensaje(p, '⚠️ No se pudo usar la IA ('+(e && e.message || 'error')+'). Marca los puntos a mano.', 'warn');
+  }
+}
+
+// IA del salto vertical: marca despegue y aterrizaje (el usuario puede corregirlos)
+async function svIA(p){
+  p = p||'sv';
+  var st = TV[p]; if(!st || !st.listo) return;
+  try{
+    var r = await iaAnalizarSalto(p);
+    if(!r){ iaMensaje(p, '⚠️ La IA no detectó un salto claro. Marca despegue y aterrizaje a mano (o graba de nuevo con el cuerpo completo a la vista).', 'warn'); return; }
+    st.marcas.d = r.despegue; st.marcas.a = r.aterrizaje;
+    tvPintarMarcas(p); tvIrA(p, r.despegue);
+    if(st.opts.alCambiar) st.opts.alCambiar(p);
+    iaMensaje(p, '🤖 La IA marcó el despegue (cuadro '+r.despegue+') y el aterrizaje (cuadro '+r.aterrizaje+'). <b>Revísalos</b>: avanza de a un cuadro y corrige con “Marcar” si hace falta.', 'ok');
+  }catch(e){
+    iaMensaje(p, '⚠️ No se pudo usar la IA ('+(e && e.message || 'error')+'). Marca despegue y aterrizaje a mano.', 'warn');
+  }
 }
 
 </script>
