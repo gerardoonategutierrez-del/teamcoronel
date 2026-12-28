@@ -5844,7 +5844,15 @@ function tvMontar(p, contenedorId, opts){
      + '<input type="file" class="fi" id="'+p+'-file" accept="'+(opts.aceptaFoto?'video/*,image/*':'video/*')+'" onchange="tvCargar(\''+p+'\',this)"></div>';
   if(opts.camara){
     h += '<div class="tv-src"><button class="tv-src-b on" id="'+p+'-src-cam" onclick="tvFuente(\''+p+'\',\'cam\')">📷 Cámara de la app</button>'
+       + '<button class="tv-src-b" id="'+p+'-src-rem" onclick="tvFuente(\''+p+'\',\'rem\')">📱 Celular remoto</button>'
        + '<button class="tv-src-b" id="'+p+'-src-arch" onclick="tvFuente(\''+p+'\',\'arch\')">📁 Cargar video</button></div>';
+    h += '<div id="'+p+'-rem-box" class="tv-ia" style="display:none">'
+       + '<div><b>💻 En el computador:</b> deja esta pantalla abierta y entrega este código al celular.</div>'
+       + '<div id="'+p+'-rem-codigo" style="font-size:1.8rem;font-weight:700;letter-spacing:.25em;text-align:center;margin:.4rem 0">······</div>'
+       + '<div><b>📱 En el celular:</b> abre esta misma app, entra a Test y toca “Celular remoto”. Escribe el código y toca “Usar este equipo como cámara”.</div>'
+       + '<div style="display:flex;gap:.4rem;margin-top:.5rem"><input class="fi" id="'+p+'-rem-in" maxlength="6" placeholder="Código" style="text-transform:uppercase;flex:1">'
+       + '<button class="btn btn-sm" onclick="remCelular(\''+p+'\')">Usar este equipo como cámara</button></div>'
+       + '<div id="'+p+'-rem-estado" style="margin-top:.4rem"></div></div>';
     h += '<div id="'+p+'-cam-panel">'
        + '<div class="tv-wrap"><video id="'+p+'-live" class="tv-video" playsinline muted autoplay></video><canvas id="'+p+'-live-ov" class="tv-canvas" style="'+(opts.tocarLive?'':'pointer-events:none')+'"></canvas></div>'
        + '<select class="fi" id="'+p+'-camsel" style="display:none;margin-top:.4rem" onchange="tvCamCambiar(\''+p+'\')"></select>'
@@ -7021,12 +7029,14 @@ async function iaAnalizarSalto(p){
 
 // ───────── Cámara en vivo ─────────
 function tvFuente(p, src){
-  var st = TV[p]; st.fuente = src;
-  document.getElementById(p+'-src-cam').classList.toggle('on', src==='cam');
-  document.getElementById(p+'-src-arch').classList.toggle('on', src==='arch');
-  document.getElementById(p+'-cam-panel').style.display = (src==='cam') ? 'block' : 'none';
+  var st = TV[p]; st.fuente = src; st.remoto = (src==='rem');
+  ['cam','rem','arch'].forEach(function(k){ var b = document.getElementById(p+'-src-'+k); if(b) b.classList.toggle('on', src===k); });
+  document.getElementById(p+'-cam-panel').style.display = (src==='cam'||src==='rem') ? 'block' : 'none';
   document.getElementById(p+'-arch-panel').style.display = (src==='arch') ? 'block' : 'none';
+  var rb = document.getElementById(p+'-rem-box'); if(rb) rb.style.display = (src==='rem') ? 'block' : 'none';
+  var cs = document.getElementById(p+'-camsel'); if(cs && src==='rem') cs.style.display = 'none';
   if(src==='cam'){ document.getElementById(p+'-zona').style.display = 'none'; tvCamIniciar(p); }
+  else if(src==='rem'){ tvCamParar(p); document.getElementById(p+'-zona').style.display = 'none'; remEscritorio(p); }
   else { tvCamParar(p); if(st.listo) document.getElementById(p+'-zona').style.display = 'block'; }
 }
 
@@ -7067,6 +7077,7 @@ async function tvCamIniciar(p, deviceId){
 }
 function tvCamParar(p){
   var st = TV[p]; if(!st) return;
+  if(st.remoto){ var lv = document.getElementById(p+'-live'); if(lv) lv.srcObject = null; return; }
   if(st.grabador && st.grabador.state==='recording'){ try{ st.grabador.stop(); }catch(e){} }
   if(st.stream){ st.stream.getTracks().forEach(function(t){ t.stop(); }); st.stream = null; }
   var live = document.getElementById(p+'-live'); if(live) live.srcObject = null;
@@ -7076,6 +7087,7 @@ function tvCamCambiar(p){ tvCamIniciar(p, document.getElementById(p+'-camsel').v
 
 function tvCamGrabar(p){
   var st = TV[p];
+  if(st.remoto){ remGrabar(p); return; }
   if(!st.stream){ toast('La cámara no está lista','err'); return; }
   if(st.grabador && st.grabador.state==='recording'){ st.grabador.stop(); return; }
   var seg = parseInt(document.getElementById(p+'-dur').value) || 6, cuenta = 3, btn = document.getElementById(p+'-btn-grab');
@@ -7119,7 +7131,7 @@ function tvNuevaGrabacion(p){
   st.listo = false; st.marcas = {}; st.pts = {}; st.iaMuestras = {};
   tvPintarMarcas(p); tvPintarPuntos(p); iaMensaje(p,'');
   if(st.opts.alNueva) st.opts.alNueva(p);
-  tvFuente(p, 'cam');
+  tvFuente(p, st.fuente==='rem' ? 'rem' : 'cam');
 }
 
 // Dibuja encima de la cámara en vivo (por ejemplo la referencia de la sesión)
@@ -7212,6 +7224,168 @@ async function shIA(p){
     iaMensaje(p, '🤖 La IA marcó el <b>despegue</b> (punta del pie, cuadro '+nDes+') y la <b>caída</b> (talón, cuadro '+nCai+'). <b>Revísalos</b>: toca la imagen para mover un punto.'+(sinRef?' Falta marcar la referencia (paso 1).':''), 'ok');
   }catch(e){
     iaMensaje(p, '⚠️ No se pudo usar la IA ('+(e && e.message || 'error')+'). Marca los puntos a mano.', 'warn');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// CELULAR REMOTO: el celular es la cámara y el computador es el puesto de trabajo.
+// Conexión directa celular ⇄ computador (WebRTC con PeerJS). Un servidor público
+// solo ayuda a que se encuentren con el código; el video NO pasa por ningún servidor.
+// El clip se graba EN el celular (tiempos exactos) y se envía al computador al terminar.
+// ═══════════════════════════════════════════════════════════
+var REM = { peer:null, code:null, conn:null, stream:null, fps:30, pid:null, rec:null, buf:null, meta:null, cargando:null };
+function remCfg(){ return window.PEER_CFG || { debug:0, config:{ iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}] } }; }
+function remCargar(){
+  if(window.Peer) return Promise.resolve();
+  if(REM.cargando) return REM.cargando;
+  REM.cargando = new Promise(function(res, rej){
+    var sc = document.createElement('script');
+    sc.src = window.PEER_JS || 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+    sc.onload = res; sc.onerror = function(){ REM.cargando = null; rej(new Error('No se pudo cargar el conector. Revisa la conexión a internet.')); };
+    document.head.appendChild(sc);
+  });
+  return REM.cargando;
+}
+function remEstado(t, err){
+  Object.keys(TV).forEach(function(p){
+    var e = document.getElementById(p+'-rem-estado'); if(e){ e.textContent = t||''; e.style.color = err ? 'var(--red)' : 'var(--t2)'; }
+    var c = document.getElementById(p+'-rem-codigo'); if(c) c.textContent = REM.code || '······';
+  });
+}
+function remAdjuntar(){
+  Object.keys(TV).forEach(function(p){
+    var st = TV[p]; if(!st.opts.camara || st.fuente!=='rem') return;
+    var lv = document.getElementById(p+'-live'); if(!lv || !REM.stream) return;
+    lv.srcObject = REM.stream; lv.onloadedmetadata = function(){ tvLiveOverlay(p); };
+    lv.play().catch(function(){}); st.camFps = REM.fps;
+    tvCamEstado(p, 'Celular conectado · '+Math.round(REM.fps)+' fps. Déjalo fijo y toca “Grabar clip”.');
+  });
+}
+// ----- computador -----
+async function remEscritorio(p){
+  REM.pid = p;
+  remAdjuntar();
+  if(REM.peer && !REM.peer.destroyed){ remEstado(REM.conn && REM.conn.open ? 'Celular conectado ✅' : 'Esperando al celular…'); return; }
+  try{
+    remEstado('Preparando…');
+    await remCargar();
+    var al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = ''; for(var i=0;i<6;i++) c += al[Math.floor(Math.random()*al.length)];
+    REM.code = c;
+    var peer = new Peer('tcc-'+c, remCfg()); REM.peer = peer;
+    peer.on('open', function(){ remEstado('Esperando al celular…'); });
+    peer.on('error', function(e){ remEstado('Error de conexión ('+(e && e.type || 'desconocido')+'). Cierra y vuelve a abrir “Celular remoto”.', true); if(REM.peer){ try{ REM.peer.destroy(); }catch(x){} REM.peer = null; } });
+    peer.on('connection', function(conn){
+      REM.conn = conn;
+      conn.on('open', function(){ remEstado('Celular conectado ✅'); });
+      conn.on('data', remDatoEscritorio);
+      conn.on('close', function(){ REM.stream = null; remEstado('El celular se desconectó. Vuelve a conectarlo con el mismo código.', true); Object.keys(TV).forEach(function(q){ var l = document.getElementById(q+'-live'); if(l && TV[q].remoto) l.srcObject = null; }); });
+    });
+    peer.on('call', function(call){
+      call.answer();
+      REM.fps = (call.metadata && call.metadata.fps) || 30;
+      call.on('stream', function(st){ REM.stream = st; remAdjuntar(); });
+    });
+  }catch(e){ remEstado(e.message||'No se pudo iniciar', true); }
+}
+function remDatoEscritorio(d){
+  var p = REM.pid || 'sv';
+  if(d && d.t==='estado'){ var el = document.getElementById(p+'-btn-grab'); tvCamEstado(p, d.txt); return; }
+  if(d && d.t==='inicio'){ REM.buf = []; REM.meta = d; REM.rec = 0; tvCamEstado(p, 'Recibiendo el clip del celular…'); return; }
+  if(d && d.t==='error'){ tvCamEstado(p, d.txt, true); var b = document.getElementById(p+'-btn-grab'); if(b){ b.disabled = false; b.textContent = '● Grabar clip'; } return; }
+  if(d && d.t==='fin'){
+    var blob = new Blob(REM.buf, { type:REM.meta.mime||'video/mp4' });
+    var fps = REM.meta.fps; REM.buf = null;
+    var b2 = document.getElementById(p+'-btn-grab'); if(b2){ b2.disabled = false; b2.textContent = '● Grabar clip'; }
+    tvCamEstado(p, 'Clip recibido. Analizando…');
+    tvCamParar(p);
+    tvCargarBlob(p, blob, { fps:fps });
+    return;
+  }
+  if(d && (d instanceof ArrayBuffer || ArrayBuffer.isView(d)) && REM.buf){
+    REM.buf.push(d); REM.rec += d.byteLength;
+    tvCamEstado(p, 'Recibiendo el clip… '+Math.round(REM.rec/REM.meta.size*100)+'%');
+  }
+}
+function remGrabar(p){
+  var b = document.getElementById(p+'-btn-grab');
+  if(!REM.conn || !REM.conn.open){ tvCamEstado(p, 'Primero conecta el celular con el código.', true); return; }
+  if(b.textContent.indexOf('Detener')>=0){ REM.conn.send({ t:'parar' }); return; }
+  REM.pid = p;
+  var seg = parseInt(document.getElementById(p+'-dur').value) || 6;
+  b.disabled = true; b.textContent = 'Grabando en el celular…';
+  REM.conn.send({ t:'grabar', seg:seg });
+  setTimeout(function(){ if(b.textContent==='Grabando en el celular…'){ b.disabled = false; b.textContent = '⏹ Detener'; } }, 3500);
+}
+// ----- celular -----
+async function remCelular(p){
+  var cod = (document.getElementById(p+'-rem-in').value||'').trim().toUpperCase();
+  if(cod.length!==6){ remEstado('Escribe el código de 6 letras que aparece en el computador.', true); return; }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ remEstado('Este navegador no permite usar la cámara.', true); return; }
+  try{
+    remEstado('Abriendo cámara…');
+    await remCargar();
+    var stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}, frameRate:{ideal:60} } });
+    var ts = stream.getVideoTracks()[0].getSettings(), fps = ts.frameRate || 30;
+    // pantalla del celular: vista previa + estado
+    var ov = document.getElementById('rem-cel'); if(ov) ov.remove();
+    ov = document.createElement('div'); ov.id = 'rem-cel';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#000;display:flex;flex-direction:column;color:#fff;font-family:sans-serif';
+    ov.innerHTML = '<video id="rem-cel-v" playsinline muted autoplay style="flex:1;min-height:0;width:100%;object-fit:contain"></video>'
+      + '<div id="rem-cel-t" style="padding:.8rem;text-align:center;font-size:.95rem">Conectando…</div>'
+      + '<button id="rem-cel-x" style="margin:0 1rem 1rem;padding:.8rem;border-radius:10px;border:1px solid #888;background:transparent;color:#fff;font-size:1rem">Dejar de ser cámara</button>';
+    document.body.appendChild(ov);
+    var v = document.getElementById('rem-cel-v'); v.srcObject = stream; v.play().catch(function(){});
+    function txt(t){ document.getElementById('rem-cel-t').textContent = t; }
+    var wl = null; try{ if(navigator.wakeLock) wl = await navigator.wakeLock.request('screen'); }catch(e){}
+    var peer = new Peer(undefined, remCfg()), conn = null, rec = null, tFin = null;
+    function cerrar(){ try{ if(wl) wl.release(); }catch(e){} try{ peer.destroy(); }catch(e){} stream.getTracks().forEach(function(t){ t.stop(); }); ov.remove(); remEstado(''); }
+    document.getElementById('rem-cel-x').onclick = cerrar;
+    peer.on('error', function(e){ txt('Error de conexión ('+(e && e.type || 'desconocido')+'). Revisa el código y que el computador tenga abierto “Celular remoto”.'); });
+    peer.on('open', function(){
+      conn = peer.connect('tcc-'+cod, { reliable:true });
+      conn.on('open', function(){
+        var call = peer.call('tcc-'+cod, stream, { metadata:{ fps:fps } });
+        txt('✅ Conectado al computador · '+(ts.width||'?')+'×'+(ts.height||'?')+' a '+Math.round(fps)+' fps. Deja el celular fijo.');
+        // más calidad en el envío en vivo
+        setTimeout(function(){ try{ call.peerConnection.getSenders().forEach(function(sn){ if(sn.track && sn.track.kind==='video'){ var pr = sn.getParameters(); if(!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; pr.encodings[0].maxBitrate = 4000000; sn.setParameters(pr).catch(function(){}); } }); }catch(e){} }, 1500);
+      });
+      conn.on('close', function(){ txt('Se perdió la conexión con el computador.'); });
+      conn.on('data', function(d){
+        if(!d) return;
+        if(d.t==='parar' && rec && rec.state==='recording'){ rec.stop(); return; }
+        if(d.t!=='grabar' || (rec && rec.state==='recording')) return;
+        var n = 3, seg = d.seg || 6;
+        var iv = setInterval(function(){
+          if(n>0){ txt('Grabando en '+n+'…'); conn.send({ t:'estado', txt:'Grabando en '+n+'…' }); n--; return; }
+          clearInterval(iv);
+          var tipos = ['video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'], tipo = '';
+          for(var i=0;i<tipos.length;i++){ if(window.MediaRecorder && MediaRecorder.isTypeSupported(tipos[i])){ tipo = tipos[i]; break; } }
+          if(!window.MediaRecorder){ conn.send({ t:'error', txt:'Este celular no puede grabar desde el navegador.' }); return; }
+          var trozos = [];
+          rec = new MediaRecorder(stream, tipo ? { mimeType:tipo, videoBitsPerSecond:8000000 } : {});
+          rec.ondataavailable = function(e){ if(e.data && e.data.size) trozos.push(e.data); };
+          rec.onstop = async function(){
+            clearTimeout(tFin);
+            var blob = new Blob(trozos, { type:rec.mimeType || tipo || 'video/mp4' });
+            if(!blob.size){ conn.send({ t:'error', txt:'No se grabó nada. Intenta de nuevo.' }); return; }
+            txt('Enviando el clip al computador…');
+            conn.send({ t:'inicio', mime:blob.type, fps:fps, size:blob.size });
+            for(var o=0; o<blob.size; o+=65536){
+              var buf = await blob.slice(o, o+65536).arrayBuffer();
+              while(conn.dataChannel && conn.dataChannel.bufferedAmount > 2000000) await new Promise(function(r){ setTimeout(r, 40); });
+              conn.send(buf);
+            }
+            conn.send({ t:'fin' });
+            txt('✅ Clip enviado. Listo para otro.');
+          };
+          rec.start(200);
+          txt('● Grabando…'); conn.send({ t:'estado', txt:'● Grabando en el celular…' });
+          tFin = setTimeout(function(){ if(rec.state==='recording') rec.stop(); }, seg*1000);
+        }, 1000);
+      });
+    });
+  }catch(e){
+    remEstado((e && e.name==='NotAllowedError') ? 'Permiso de cámara denegado. Permite la cámara en el navegador.' : 'No se pudo abrir la cámara ('+(e && (e.name||e.message) || 'error')+').', true);
   }
 }
 
